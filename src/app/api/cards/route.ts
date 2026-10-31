@@ -36,6 +36,17 @@ export async function PATCH(request: NextRequest) {
   if (body.status !== undefined) {
     db.cards.updateStatus(body.id, body.status)
   } else {
+    const newNumber = typeof body.cardNumber === 'string' ? body.cardNumber.trim() : ''
+    if (newNumber) {
+      const card = db.cards.findById(body.id)
+      if (!card) return NextResponse.json({ error: 'Card not found' }, { status: 404 })
+      if (newNumber !== card.card_number) {
+        if (card.provider !== 'manual') return NextResponse.json({ error: 'Only manual cards can change number' }, { status: 400 })
+        const dup = db.cards.findByCardNumber(newNumber)
+        if (dup && dup.id !== card.id) return NextResponse.json({ error: 'Card number already exists' }, { status: 409 })
+        db.cards.updateCardNumber(body.id, newNumber)
+      }
+    }
     db.cards.updateInfo(body.id, body.cvc || null, body.cardholder || null, body.expiresAt || null, body.note || '', body.ownerId || null, body.currency || 'USD', body.billingAddress || null)
   }
   return NextResponse.json({ ok: true })

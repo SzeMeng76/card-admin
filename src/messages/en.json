@@ -58,6 +58,11 @@
     "txUnit": "txns"
   },
   "cards": {
+    "replace": "Replace",
+    "replaceCard": "Replace Card",
+    "newCardNumber": "New Card Number",
+    "transferBalance": "Transfer balance to the new card",
+    "replaceHint": "Creates a new card for the same owner and freezes the old one. Transaction history stays on the old card.",
     "title": "Card Management",
     "addCard": "Add Card",
     "cardNumber": "Card Number",

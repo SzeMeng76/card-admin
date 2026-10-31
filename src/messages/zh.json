@@ -58,6 +58,11 @@
     "txUnit": "笔"
   },
   "cards": {
+    "replace": "换卡",
+    "replaceCard": "换新卡",
+    "newCardNumber": "新卡号",
+    "transferBalance": "将余额转入新卡",
+    "replaceHint": "为同一用户创建新卡并冻结旧卡，交易记录保留在旧卡下。",
     "title": "卡片管理",
     "addCard": "添加卡片",
     "cardNumber": "卡号",

@@ -22,6 +22,7 @@ interface Card {
   created_at: string
   expires_at: string | null
   billing_address: string | null
+  provider?: string
 }
 
 interface User {
@@ -43,10 +44,12 @@ export default function CardsPage() {
   const [showAdd, setShowAdd] = useState(false)
   const [editModal, setEditModal] = useState<Card | null>(null)
   const [balanceModal, setBalanceModal] = useState<Card | null>(null)
+  const [replaceModal, setReplaceModal] = useState<Card | null>(null)
+  const [replaceForm, setReplaceForm] = useState({ cardNumber: '', cvc: '', expiresAt: '', transferBalance: true, note: '' })
   const [balanceType, setBalanceType] = useState<'topup' | 'deduct'>('topup')
 
   const [form, setForm] = useState({ cardNumber: '', ownerId: '', balance: '0', note: '', expiresAt: '', cvc: '', cardholder: '', currency: 'USD', billingAddress: { line1: '', line2: '', line3: '', city: '', state: '', postal_code: '', country: '' } })
-  const [editForm, setEditForm] = useState({ cvc: '', cardholder: '', expiresAt: '', note: '', ownerId: '', currency: 'USD', billingAddress: { line1: '', line2: '', line3: '', city: '', state: '', postal_code: '', country: '' } })
+  const [editForm, setEditForm] = useState({ cardNumber: '', cvc: '', cardholder: '', expiresAt: '', note: '', ownerId: '', currency: 'USD', billingAddress: { line1: '', line2: '', line3: '', city: '', state: '', postal_code: '', country: '' } })
   const [balanceForm, setBalanceForm] = useState({ amount: '', note: '', createdAt: '' })
 
   async function load() {
@@ -107,6 +110,7 @@ export default function CardsPage() {
       }
     }
     setEditForm({
+      cardNumber: card.card_number,
       cvc: card.cvc || '',
       cardholder: card.cardholder || '',
       expiresAt: card.expires_at ? card.expires_at.split('T')[0].slice(0, 7) : '',
@@ -122,11 +126,12 @@ export default function CardsPage() {
     e.preventDefault()
     if (!editModal) return
     const billingAddr = Object.values(editForm.billingAddress).some(v => v) ? JSON.stringify(editForm.billingAddress) : null
-    await fetch('/api/cards', {
+    const res = await fetch('/api/cards', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: editModal.id,
+        cardNumber: editForm.cardNumber,
         cvc: editForm.cvc || null,
         cardholder: editForm.cardholder || null,
         expiresAt: editForm.expiresAt || null,
@@ -136,7 +141,39 @@ export default function CardsPage() {
         billingAddress: billingAddr,
       }),
     })
+    if (!res.ok) {
+      alert((await res.json().catch(() => null))?.error || 'Error')
+      return
+    }
     setEditModal(null)
+    load()
+  }
+
+  function openReplace(card: Card) {
+    setReplaceForm({ cardNumber: '', cvc: '', expiresAt: '', transferBalance: true, note: '' })
+    setReplaceModal(card)
+  }
+
+  async function saveReplace(e: React.FormEvent) {
+    e.preventDefault()
+    if (!replaceModal) return
+    const res = await fetch('/api/cards/replace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: replaceModal.id,
+        cardNumber: replaceForm.cardNumber,
+        cvc: replaceForm.cvc || null,
+        expiresAt: replaceForm.expiresAt || null,
+        transferBalance: replaceForm.transferBalance,
+        note: replaceForm.note,
+      }),
+    })
+    if (!res.ok) {
+      alert((await res.json().catch(() => null))?.error || 'Error')
+      return
+    }
+    setReplaceModal(null)
     load()
   }
 
@@ -464,12 +501,55 @@ export default function CardsPage() {
         </div>
       )}
 
+      {/* Replace Card Modal */}
+      {replaceModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+            <h2 className="font-semibold mb-1">{t('cards.replaceCard')}</h2>
+            <p className="text-xs text-zinc-500 mb-4">
+              <span className="font-mono">{replaceModal.card_number}</span> · {money(replaceModal.currency, replaceModal.balance)}
+            </p>
+            <p className="text-xs text-zinc-400 mb-3">{t('cards.replaceHint')}</p>
+            <form onSubmit={saveReplace} className="space-y-3">
+              <div className="space-y-1">
+                <Label>{t('cards.newCardNumber')}</Label>
+                <Input value={replaceForm.cardNumber} onChange={e => setReplaceForm(f => ({ ...f, cardNumber: e.target.value }))} required />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('cards.expiresAt')}</Label>
+                <Input type="month" value={replaceForm.expiresAt} onChange={e => setReplaceForm(f => ({ ...f, expiresAt: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('cards.cvc')}</Label>
+                <Input value={replaceForm.cvc} maxLength={4} onChange={e => setReplaceForm(f => ({ ...f, cvc: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('common.note')}</Label>
+                <Input value={replaceForm.note} onChange={e => setReplaceForm(f => ({ ...f, note: e.target.value }))} />
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={replaceForm.transferBalance} onChange={e => setReplaceForm(f => ({ ...f, transferBalance: e.target.checked }))} />
+                {t('cards.transferBalance')}
+              </label>
+              <div className="flex gap-2 pt-2">
+                <Button type="submit">{t('common.confirm')}</Button>
+                <Button type="button" variant="outline" onClick={() => setReplaceModal(null)}>{t('common.cancel')}</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Edit Card Modal */}
       {editModal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
             <h2 className="font-semibold mb-1">{t('common.edit')} — <span className="font-mono text-sm">{editModal.card_number}</span></h2>
             <form onSubmit={saveEdit} className="space-y-3 mt-4">
+              <div className="space-y-1">
+                <Label>{t('cards.cardNumber')}</Label>
+                <Input value={editForm.cardNumber} onChange={e => setEditForm(f => ({ ...f, cardNumber: e.target.value }))} required />
+              </div>
               <div className="space-y-1">
                 <Label>{t('cards.cardholder')}</Label>
                 <Input value={editForm.cardholder} onChange={e => setEditForm(f => ({ ...f, cardholder: e.target.value }))} />
@@ -586,6 +666,7 @@ export default function CardsPage() {
                       <div className="flex gap-1">
                         <Button size="sm" variant="outline" onClick={() => { setBalanceModal(card); setBalanceType('topup') }}>{t('cards.topup')}</Button>
                         <Button size="sm" variant="outline" onClick={() => openEdit(card)}>{t('common.edit')}</Button>
+                        {card.provider !== 'bitnob' && <Button size="sm" variant="outline" onClick={() => openReplace(card)}>{t('cards.replace')}</Button>}
                         <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
                           {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
                         </Button>
@@ -623,6 +704,7 @@ export default function CardsPage() {
                 <div className="flex flex-wrap gap-1">
                   <Button size="sm" variant="outline" onClick={() => { setBalanceModal(card); setBalanceType('topup') }}>{t('cards.topup')}</Button>
                   <Button size="sm" variant="outline" onClick={() => openEdit(card)}>{t('common.edit')}</Button>
+                  {card.provider !== 'bitnob' && <Button size="sm" variant="outline" onClick={() => openReplace(card)}>{t('cards.replace')}</Button>}
                   <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
                     {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
                   </Button>

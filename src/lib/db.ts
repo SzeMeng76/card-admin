@@ -137,6 +137,36 @@ export const db = {
       getDb().prepare('UPDATE cards SET status = ? WHERE id = ?').run(status, id),
     updateInfo: (id: number, cvc: string | null, cardholder: string | null, expiresAt: string | null, note: string, ownerId: number | null, currency: string, billingAddress: string | null = null) =>
       getDb().prepare('UPDATE cards SET cvc = ?, cardholder = ?, expires_at = ?, note = ?, owner_id = ?, currency = ?, billing_address = ? WHERE id = ?').run(cvc, cardholder, expiresAt, note, ownerId, currency, billingAddress, id),
+    updateCardNumber: (id: number, cardNumber: string) =>
+      getDb().prepare('UPDATE cards SET card_number = ? WHERE id = ?').run(cardNumber, id),
+    findByCardNumber: (cardNumber: string) =>
+      getDb().prepare('SELECT id FROM cards WHERE card_number = ?').get(cardNumber) as { id: number } | undefined,
+    // Replace a card: create the new card, optionally move the balance over, freeze the old one.
+    replace: (
+      oldCard: any,
+      next: { cardNumber: string; cvc: string | null; cardholder: string | null; expiresAt: string | null; billingAddress: string | null; transferBalance: boolean; note: string },
+      createdBy: number,
+    ) => {
+      const d = getDb()
+      return d.transaction(() => {
+        const moved = next.transferBalance ? oldCard.balance : 0
+        const oldNote = `Replaced by ${next.cardNumber}`
+        const newNote = [next.note, `Replaces ${oldCard.card_number}`].filter(Boolean).join(' | ')
+        const res = d.prepare('INSERT INTO cards (card_number, owner_id, balance, note, expires_at, cvc, cardholder, currency, billing_address, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(next.cardNumber, oldCard.owner_id, moved, newNote, next.expiresAt, next.cvc, next.cardholder, oldCard.currency || 'USD', next.billingAddress, 'manual')
+        const newId = Number(res.lastInsertRowid)
+        d.prepare('UPDATE cards SET status = ?, note = ? WHERE id = ?')
+          .run('frozen', [oldCard.note, oldNote].filter(Boolean).join(' | '), oldCard.id)
+        if (moved !== 0) {
+          d.prepare('UPDATE cards SET balance = 0 WHERE id = ?').run(oldCard.id)
+          d.prepare('INSERT INTO transactions (card_id, type, amount, balance_after, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(oldCard.id, 'deduct', -moved, 0, oldNote, createdBy)
+          d.prepare('INSERT INTO transactions (card_id, type, amount, balance_after, note, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(newId, 'topup', moved, moved, `Replaces ${oldCard.card_number}`, createdBy)
+        }
+        return newId
+      })()
+    },
     updateBalance: (id: number, balance: number) =>
       getDb().prepare('UPDATE cards SET balance = ? WHERE id = ?').run(balance, id),
     delete: (id: number) =>
