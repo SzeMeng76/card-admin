@@ -183,7 +183,9 @@ function registerHandlers(bot: Bot) {
       `/deduct 卡号 金额 备注 — 扣款\n\n` +
       `🔒 *卡片状态*\n` +
       `/block 卡号 — 封卡\n` +
-      `/unblock 卡号 — 解封`,
+      `/unblock 卡号 — 解封\n\n` +
+      `📢 *公告*\n` +
+      `/announce 内容 — 推送公告给所有管理员`,
       { parse_mode: 'Markdown' }
     )
   })
@@ -318,6 +320,21 @@ function registerHandlers(bot: Bot) {
     await ctx.reply(`🔓 已解封: ${cards[0].card_number}`)
   })
 
+  bot.command('announce', async (ctx) => {
+    const admin = getAdmin(ctx.from!.id)
+    if (!admin) { await ctx.reply('权限不足。'); return }
+    const text = ctx.match?.trim()
+    if (!text) { await ctx.reply('用法：/announce 公告内容\n\n仅推送给所有管理员，如需推所有用户请在网页后台操作。'); return }
+    const adminIds = db.users.listAdminTelegramIds()
+    if (!adminIds.length) { await ctx.reply('没有已绑定 TG 的管理员。'); return }
+    const msg = `📢 *管理员公告*\n\n${text}`
+    const results = await Promise.allSettled(
+      adminIds.map(id => ctx.api.sendMessage(id, msg, { parse_mode: 'Markdown' }))
+    )
+    const ok = results.filter(r => r.status === 'fulfilled').length
+    await ctx.reply(`✅ 已推送给 ${ok}/${adminIds.length} 位管理员。`)
+  })
+
   bot.on('message', async (ctx) => {
     await ctx.reply('发送 /help 查看可用指令。')
   })
@@ -332,4 +349,17 @@ export async function startPolling() {
   const bot = getBot()
   console.log('[bot] Starting in polling mode...')
   await bot.start()
+}
+
+// 公告广播：推送给指定 chat ID 列表，返回成功/失败数量
+export async function broadcast(chatIds: number[], message: string) {
+  const bot = getBot()
+  const results = await Promise.allSettled(
+    chatIds.map(id =>
+      bot.api.sendMessage(id, message, { parse_mode: 'Markdown' })
+    )
+  )
+  const ok = results.filter(r => r.status === 'fulfilled').length
+  const fail = results.length - ok
+  return { ok, fail, total: results.length }
 }

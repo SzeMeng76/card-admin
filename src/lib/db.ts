@@ -47,8 +47,16 @@ function initSchema(db: Database.Database) {
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message TEXT NOT NULL,
+      target TEXT NOT NULL DEFAULT 'all',
+      sent_count INTEGER NOT NULL DEFAULT 0,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `)
-
   // Migrate: add cvc and cardholder columns if missing
   const cardCols = db.prepare(`PRAGMA table_info(cards)`).all() as any[]
   const colNames = cardCols.map((c: any) => c.name)
@@ -123,6 +131,8 @@ export const db = {
       (getDb().prepare('SELECT telegram_id FROM users WHERE id = ?').get(userId) as any)?.telegram_id as number | null,
     listAdminTelegramIds: () =>
       (getDb().prepare('SELECT telegram_id FROM users WHERE role = ? AND telegram_id IS NOT NULL').all('admin') as any[]).map((r) => r.telegram_id as number),
+    listAllTelegramIds: () =>
+      (getDb().prepare('SELECT telegram_id FROM users WHERE telegram_id IS NOT NULL').all() as any[]).map((r) => r.telegram_id as number),
   },
   cards: {
     list: () =>
@@ -248,6 +258,17 @@ export const db = {
       getDb().prepare(`SELECT COALESCE(c.currency, 'USD') as currency, COALESCE(SUM(ABS(t.amount)), 0) as total FROM transactions t JOIN cards c ON t.card_id = c.id WHERE date(t.created_at) = date('now') GROUP BY c.currency`).all() as { currency: string; total: number }[],
     todayAmountByCurrencyByOwner: (ownerId: number) =>
       getDb().prepare(`SELECT COALESCE(c.currency, 'USD') as currency, COALESCE(SUM(ABS(t.amount)), 0) as total FROM transactions t JOIN cards c ON t.card_id = c.id WHERE c.owner_id = ? AND date(t.created_at) = date('now') GROUP BY c.currency`).all(ownerId) as { currency: string; total: number }[],
+  },
+  announcements: {
+    create: (message: string, target: string, sentCount: number, failCount: number, createdBy: number) =>
+      getDb().prepare('INSERT INTO announcements (message, target, sent_count, fail_count, created_by) VALUES (?, ?, ?, ?, ?)').run(message, target, sentCount, failCount, createdBy),
+    list: (limit = 30) =>
+      getDb().prepare(`
+        SELECT a.*, u.username as created_by_name
+        FROM announcements a
+        LEFT JOIN users u ON a.created_by = u.id
+        ORDER BY a.created_at DESC LIMIT ?
+      `).all(limit) as any[],
   },
 }
 

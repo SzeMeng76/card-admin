@@ -45,6 +45,7 @@
     "wallet": "Wallet",
     "users": "Users",
     "transactions": "Transactions",
+    "announce": "Broadcast",
     "portal": "My Cards"
   },
   "dashboard": {

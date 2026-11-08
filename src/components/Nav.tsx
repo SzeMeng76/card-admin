@@ -35,6 +35,7 @@ export default function Nav({ role, username }: NavProps) {
     { href: `/${locale}/dashboard/wallet`, label: t('nav.wallet') },
     { href: `/${locale}/dashboard/users`, label: t('nav.users') },
     { href: `/${locale}/dashboard/transactions`, label: t('nav.transactions') },
+    { href: `/${locale}/dashboard/announce`, label: t('nav.announce') },
   ]
   const userLinks = [
     { href: `/${locale}/portal`, label: t('nav.portal') },
