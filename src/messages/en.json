@@ -42,6 +42,7 @@
     "cards": "Cards",
     "bitnobCards": "Bitnob Cards",
     "bitnobCustomers": "Bitnob Customers",
+    "bitnobTransactions": "Card Transactions",
     "wallet": "Wallet",
     "users": "Users",
     "transactions": "Transactions",
@@ -141,6 +142,7 @@
     "kycPending": "Identity verification is under review, please try again later",
     "kycRejected": "Identity verification failed, please check the customer details and resubmit",
     "occupation": "Occupation",
+    "occupationCodeHint": "Occupation must be a code from Bitnob's list (e.g. 15-1132), not free text. The list could not be loaded — enter the code manually.",
     "employmentStatus": "Employment Status",
     "employed": "Employed",
     "selfEmployed": "Self-Employed",
@@ -233,7 +235,14 @@
     "limitInvalid": "Limits must be zero or positive numbers",
     "limitRequired": "Set at least one limit",
     "limitFailed": "Failed to update spending limits",
-    "depositAddressHint": "Collateral cards are funded by sending stablecoins to one of these addresses, not from the company balance."
+    "depositAddressHint": "Collateral cards are funded by sending stablecoins to one of these addresses, not from the company balance.",
+    "customerFound": "This email already belongs to {name} (KYC: {status}).",
+    "useExistingCustomer": "Use the existing customer instead",
+    "contactHint": "Cardholder contact — used for 3-D Secure and card notifications.",
+    "mobile": "Mobile",
+    "saveContact": "Save contact",
+    "contactSaved": "Contact updated",
+    "contactFailed": "Failed to update contact"
   },
   "bitnobCustomers": {
     "title": "Bitnob Customers",
@@ -254,7 +263,25 @@
     "issueForCustomer": "Issue Card",
     "addCustomer": "Add Customer (Submit KYC)",
     "adding": "Submitting...",
-    "addFailed": "Failed to add customer"
+    "addFailed": "Failed to add customer",
+    "kycNotApprovedHint": "This customer has not passed KYC yet — card issuance will be refused until they do.",
+    "individualOnlyHint": "{program} cards are available to individual customers only."
+  },
+  "bitnobTransactions": {
+    "title": "Card Transactions",
+    "subtitle": "{count} transactions across all cards",
+    "spentInView": "Completed spend in view",
+    "search": "Search",
+    "searchPlaceholder": "Merchant, reference, description",
+    "allTypes": "All types",
+    "allStatuses": "All statuses",
+    "cardholder": "Cardholder",
+    "lastFour": "Last 4 digits",
+    "from": "From",
+    "to": "To",
+    "merchant": "Merchant",
+    "loadMore": "Load more",
+    "loadFailed": "Failed to load card transactions"
   },
   "portal": {
     "title": "My Cards",

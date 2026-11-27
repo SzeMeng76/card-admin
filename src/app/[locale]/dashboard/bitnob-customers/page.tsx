@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { compressImageToBase64 } from '@/lib/image'
+import { CARD_PROGRAMS, ISSUABLE_PROGRAMS, programSpec } from '@/lib/card-program'
 
 interface BitnobCustomer {
   id: string
@@ -29,7 +30,7 @@ interface User {
 }
 
 const ISSUE_FORM_DEFAULT = {
-  ownerId: '', name: '', amount: '', contactlessPayment: true,
+  ownerId: '', name: '', amount: '', contactlessPayment: true, cardProgram: 'prepaid',
 }
 
 const ADD_CUSTOMER_FORM_DEFAULT = {
@@ -73,6 +74,7 @@ export default function BitnobCustomersPage() {
   const [addCustomerError, setAddCustomerError] = useState('')
   const [addCustomerForm, setAddCustomerForm] = useState(ADD_CUSTOMER_FORM_DEFAULT)
   const [compressingImage, setCompressingImage] = useState(false)
+  const [occupations, setOccupations] = useState<{ code: string; description?: string }[]>([])
 
   async function load(page = 1) {
     setLoading(true)
@@ -98,6 +100,20 @@ export default function BitnobCustomersPage() {
       setHasMore(data.has_more || false)
 
       setUsers(await usersRes.json())
+
+      // occupation is a SOC code from Bitnob's list, not free text.
+      try {
+        const metaRes = await fetch('/api/bitnob/kyc/metadata')
+        if (metaRes.ok) {
+          const meta = await metaRes.json()
+          const options = (meta.occupations ?? [])
+            .map((o: any) => ({ code: o.code || o.value || o.name, description: o.description || o.label }))
+            .filter((o: { code: unknown }) => typeof o.code === 'string' && o.code.length > 0)
+          setOccupations(options)
+        }
+      } catch {
+        // Optional — the form falls back to manual code entry.
+      }
     } catch {
       setError(t('bitnobCustomers.loadFailed'))
     } finally {
@@ -138,6 +154,7 @@ export default function BitnobCustomersPage() {
           currency: 'USD',
           ownerId: issueForm.ownerId ? Number(issueForm.ownerId) : null,
           contactlessPayment: issueForm.contactlessPayment,
+          cardProgram: issueForm.cardProgram,
           customerId: issueTarget.id,
         }),
       })
@@ -252,13 +269,38 @@ export default function BitnobCustomersPage() {
                 </select>
               </div>
               <div className="space-y-1">
+                <Label>{t('cards.cardProgram')}</Label>
+                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.cardProgram} onChange={e => setIssueForm(f => ({ ...f, cardProgram: e.target.value }))}>
+                  {ISSUABLE_PROGRAMS.map(id => <option key={id} value={id}>{programSpec(id).label}</option>)}
+                </select>
+                {issueTarget.kyc_status !== 'approved' && (
+                  <p className="text-xs text-amber-600">{t('bitnobCustomers.kycNotApprovedHint')}</p>
+                )}
+                {CARD_PROGRAMS[issueForm.cardProgram as keyof typeof CARD_PROGRAMS]?.individualOnly && issueTarget.customer_type !== 'individual' && (
+                  <p className="text-xs text-red-600">{t('bitnobCustomers.individualOnlyHint', { program: programSpec(issueForm.cardProgram as keyof typeof CARD_PROGRAMS).label })}</p>
+                )}
+              </div>
+              <div className="space-y-1">
                 <Label>{t('cards.cardholderName')}</Label>
                 <Input value={issueForm.name} onChange={e => setIssueForm(f => ({ ...f, name: e.target.value }))} required />
               </div>
               <div className="space-y-1">
                 <Label>{t('cards.fundingAmount')}</Label>
-                <Input type="number" min="3" max="2500" step="0.01" value={issueForm.amount} onChange={e => setIssueForm(f => ({ ...f, amount: e.target.value }))} required />
-                <p className="text-xs text-zinc-400">{t('cards.fundingAmountHint')}</p>
+                <Input
+                  type="number"
+                  min={programSpec(issueForm.cardProgram as keyof typeof CARD_PROGRAMS).minOpeningUsd}
+                  max={programSpec(issueForm.cardProgram as keyof typeof CARD_PROGRAMS).maxOpeningUsd}
+                  step="0.01"
+                  value={issueForm.amount}
+                  onChange={e => setIssueForm(f => ({ ...f, amount: e.target.value }))}
+                  required
+                />
+                <p className="text-xs text-zinc-400">
+                  {t('cards.fundingAmountHintDynamic', {
+                    min: programSpec(issueForm.cardProgram as keyof typeof CARD_PROGRAMS).minOpeningUsd,
+                    max: programSpec(issueForm.cardProgram as keyof typeof CARD_PROGRAMS).maxOpeningUsd.toLocaleString(),
+                  })}
+                </p>
               </div>
               <div className="flex items-center gap-2 py-2">
                 <input
@@ -353,7 +395,29 @@ export default function BitnobCustomersPage() {
               </div>
               <div className="pt-2 border-t border-zinc-100" />
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.occupation')}</Label><Input value={addCustomerForm.occupation} onChange={e => setAddCustomerForm(f => ({ ...f, occupation: e.target.value }))} required /></div>
+                <div className="space-y-1">
+                  <Label>{t('cards.occupation')}</Label>
+                  {occupations.length > 0 ? (
+                    <select
+                      className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+                      value={addCustomerForm.occupation}
+                      onChange={e => setAddCustomerForm(f => ({ ...f, occupation: e.target.value }))}
+                      required
+                    >
+                      <option value="">—</option>
+                      {occupations.map(o => (
+                        <option key={o.code} value={o.code}>
+                          {o.description ? `${o.code} — ${o.description}` : o.code}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <>
+                      <Input placeholder="e.g. 15-1132" value={addCustomerForm.occupation} onChange={e => setAddCustomerForm(f => ({ ...f, occupation: e.target.value }))} required />
+                      <p className="text-xs text-amber-600">{t('cards.occupationCodeHint')}</p>
+                    </>
+                  )}
+                </div>
                 <div className="space-y-1">
                   <Label>{t('cards.employmentStatus')}</Label>
                   <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={addCustomerForm.employmentStatus} onChange={e => setAddCustomerForm(f => ({ ...f, employmentStatus: e.target.value }))}>

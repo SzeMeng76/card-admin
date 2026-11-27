@@ -160,8 +160,14 @@ export default function BitnobCardsPage() {
   const [savingLimits, setSavingLimits] = useState(false)
   const [limitsError, setLimitsError] = useState('')
 
-  const [occupations, setOccupations] = useState<string[]>([])
+  const [occupations, setOccupations] = useState<{ code: string; description?: string }[]>([])
   const [depositAddresses, setDepositAddresses] = useState<{ network: string; address: string }[]>([])
+  const [lookupLoading, setLookupLoading] = useState(false)
+  const [lookupResult, setLookupResult] = useState<{ id: string; first_name: string; last_name: string; kyc_status: string } | null>(null)
+  const [contactForm, setContactForm] = useState({ email: '', mobile: '' })
+  const [contactSaving, setContactSaving] = useState(false)
+  const [contactError, setContactError] = useState('')
+  const [contactSaved, setContactSaved] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -190,10 +196,11 @@ export default function BitnobCardsPage() {
         const metaRes = await fetch('/api/bitnob/kyc/metadata')
         if (metaRes.ok) {
           const meta = await metaRes.json()
-          const codes = (meta.occupations ?? [])
-            .map((o: any) => o.code || o.value || o.name)
-            .filter((c: unknown): c is string => typeof c === 'string' && c.length > 0)
-          setOccupations(codes)
+          // occupation is a SOC code from this list, not free text.
+          const options = (meta.occupations ?? [])
+            .map((o: any) => ({ code: o.code || o.value || o.name, description: o.description || o.label }))
+            .filter((o: { code: unknown }) => typeof o.code === 'string' && o.code.length > 0)
+          setOccupations(options)
         }
       } catch {
         // Optional — the form still accepts a typed value.
@@ -286,6 +293,64 @@ export default function BitnobCardsPage() {
       return
     }
     load()
+  }
+
+  /**
+   * Card KYC refuses a submission whose id_number or phone already belongs to a
+   * customer under another email. Checking the email up front turns a dead-end
+   * 400 into an offer to reuse the existing customer.
+   */
+  async function lookupCustomer() {
+    const email = issueForm.email.trim()
+    setLookupResult(null)
+    if (!email) return
+    setLookupLoading(true)
+    try {
+      const res = await fetch(`/api/bitnob/customers/lookup?email=${encodeURIComponent(email)}`)
+      if (res.ok) {
+        const data = await res.json()
+        if (data?.customer?.id) {
+          setLookupResult({
+            id: data.customer.id,
+            first_name: data.customer.first_name ?? '',
+            last_name: data.customer.last_name ?? '',
+            kyc_status: data.customer.kyc_status ?? 'unknown',
+          })
+        }
+      }
+    } catch {
+      // Lookup is advisory only — never block the form on it.
+    } finally {
+      setLookupLoading(false)
+    }
+  }
+
+  async function saveContact(e: React.FormEvent) {
+    e.preventDefault()
+    if (!detailsModal) return
+    setContactSaving(true)
+    setContactError('')
+    setContactSaved(false)
+    try {
+      const res = await fetch(`/api/bitnob/cards/${detailsModal.id}/contact`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: contactForm.email || undefined,
+          mobile: contactForm.mobile || undefined,
+        }),
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        setContactError(d.error || t('bitnobCards.contactFailed'))
+        return
+      }
+      setContactSaved(true)
+    } catch {
+      setContactError(t('bitnobCards.contactFailed'))
+    } finally {
+      setContactSaving(false)
+    }
   }
 
   async function submitTerminate(e: React.FormEvent) {
@@ -411,6 +476,9 @@ export default function BitnobCardsPage() {
     setSecureViewOnly(false)
     setDetailsDecrypted(false)
     setDepositAddresses([])
+    setContactForm({ email: '', mobile: '' })
+    setContactError('')
+    setContactSaved(false)
     // Collateral cards are funded by the cardholder sending stablecoins to a per-network address.
     if (card.card_program === 'collateral') {
       fetch(`/api/bitnob/cards/${card.id}/deposit-addresses`)
@@ -589,7 +657,37 @@ export default function BitnobCardsPage() {
                     <div className="space-y-1"><Label>{t('cards.firstName')}</Label><Input value={issueForm.firstName} onChange={e => setIssueForm(f => ({ ...f, firstName: e.target.value }))} required /></div>
                     <div className="space-y-1"><Label>{t('cards.lastName')}</Label><Input value={issueForm.lastName} onChange={e => setIssueForm(f => ({ ...f, lastName: e.target.value }))} required /></div>
                   </div>
-                  <div className="space-y-1"><Label>{t('cards.email')}</Label><Input type="email" value={issueForm.email} onChange={e => setIssueForm(f => ({ ...f, email: e.target.value }))} required /></div>
+                  <div className="space-y-1">
+                    <Label>{t('cards.email')}</Label>
+                    <Input
+                      type="email"
+                      value={issueForm.email}
+                      onChange={e => { setIssueForm(f => ({ ...f, email: e.target.value })); setLookupResult(null) }}
+                      onBlur={lookupCustomer}
+                      required
+                    />
+                    {lookupLoading && <p className="text-xs text-zinc-400">{t('common.loading')}</p>}
+                    {lookupResult && (
+                      <div className="rounded-lg bg-sky-50 border border-sky-100 text-sky-800 text-xs px-3 py-2 space-y-1">
+                        <p>
+                          {t('bitnobCards.customerFound', {
+                            name: `${lookupResult.first_name} ${lookupResult.last_name}`.trim(),
+                            status: lookupResult.kyc_status,
+                          })}
+                        </p>
+                        <button
+                          type="button"
+                          className="underline font-medium"
+                          onClick={() => {
+                            setIssueForm(f => ({ ...f, customerMode: 'existing', existingCustomerId: lookupResult.id }))
+                            setLookupResult(null)
+                          }}
+                        >
+                          {t('bitnobCards.useExistingCustomer')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1"><Label>{t('cards.dialCode')}</Label><Input placeholder="+60" value={issueForm.dialCode} onChange={e => setIssueForm(f => ({ ...f, dialCode: e.target.value }))} required /></div>
                     <div className="space-y-1"><Label>{t('cards.phoneNumber')}</Label><Input value={issueForm.phoneNumber} onChange={e => setIssueForm(f => ({ ...f, phoneNumber: e.target.value }))} required /></div>
@@ -640,10 +738,17 @@ export default function BitnobCardsPage() {
                           required
                         >
                           <option value="">—</option>
-                          {occupations.map(code => <option key={code} value={code}>{code}</option>)}
+                          {occupations.map(o => (
+                            <option key={o.code} value={o.code}>
+                              {o.description ? `${o.code} — ${o.description}` : o.code}
+                            </option>
+                          ))}
                         </select>
                       ) : (
-                        <Input value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required />
+                        <>
+                          <Input placeholder="e.g. 15-1132" value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required />
+                          <p className="text-xs text-amber-600">{t('cards.occupationCodeHint')}</p>
+                        </>
                       )}
                     </div>
                     <div className="space-y-1">
@@ -848,6 +953,31 @@ export default function BitnobCardsPage() {
                     ))}
                   </div>
                 )}
+                <form onSubmit={saveContact} className="rounded-lg border border-zinc-200 px-3 py-3 space-y-2">
+                  <p className="text-xs text-zinc-600">{t('bitnobCards.contactHint')}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t('cards.email')}</Label>
+                      <Input
+                        type="email"
+                        value={contactForm.email}
+                        onChange={e => { setContactForm(f => ({ ...f, email: e.target.value })); setContactSaved(false) }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{t('bitnobCards.mobile')}</Label>
+                      <Input
+                        value={contactForm.mobile}
+                        onChange={e => { setContactForm(f => ({ ...f, mobile: e.target.value })); setContactSaved(false) }}
+                      />
+                    </div>
+                  </div>
+                  {contactError && <p className="text-xs text-red-600">{contactError}</p>}
+                  {contactSaved && <p className="text-xs text-emerald-600">{t('bitnobCards.contactSaved')}</p>}
+                  <Button type="submit" size="sm" variant="outline" disabled={contactSaving}>
+                    {contactSaving ? '...' : t('bitnobCards.saveContact')}
+                  </Button>
+                </form>
                 <div className="flex gap-2 pt-2">
                   {!secureViewOnly && (
                     <Button size="sm" variant={showSensitive ? 'destructive' : 'default'} onClick={() => setShowSensitive(v => !v)}>

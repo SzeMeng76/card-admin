@@ -306,7 +306,9 @@ export async function getCardKycStatus(customerId: string, cardProgram?: CardPro
 }
 
 export interface KycOccupation {
+  /** SOC code, e.g. "15-1132". This is what card KYC expects — not free text. */
   code?: string
+  description?: string
   name?: string
   label?: string
   value?: string
@@ -314,7 +316,9 @@ export interface KycOccupation {
 }
 
 export interface KycIndustry {
+  /** NAICS code, e.g. "484110". This is what corporate KYB expects. */
   code?: string
+  description?: string
   name?: string
   label?: string
   value?: string
