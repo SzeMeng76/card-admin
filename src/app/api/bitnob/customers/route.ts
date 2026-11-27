@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { getCustomers, submitCardKyc, BitnobApiError, BitnobCardCustomer } from '@/lib/bitnob'
+import { resolveCardProgram } from '@/lib/card-program'
 
 export async function GET(request: NextRequest) {
   const session = await getSession()
@@ -26,10 +27,11 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json()
   const {
-    customer, occupation, employmentStatus, accountPurpose, annualSalary,
-    expectedMonthlyVolume, placeOfBirth, idFrontImage,
+    customer, customerId, occupation, employmentStatus, accountPurpose, annualSalary,
+    expectedMonthlyVolume, placeOfBirth, idFrontImage, idBackImage, cardProgram,
   } = body as {
     customer?: BitnobCardCustomer
+    customerId?: string
     occupation?: string
     employmentStatus?: string
     accountPurpose?: string
@@ -37,25 +39,33 @@ export async function POST(request: NextRequest) {
     expectedMonthlyVolume?: string
     placeOfBirth?: string
     idFrontImage?: string
+    idBackImage?: string
+    cardProgram?: string
   }
 
-  if (!customer) {
-    return NextResponse.json({ error: 'Missing customer' }, { status: 400 })
+  // Either a fresh identity, or an existing customer to verify on another programme.
+  if (!customer && !customerId) {
+    return NextResponse.json({ error: 'Missing customer or customerId' }, { status: 400 })
   }
-  const requiredCustomerFields: (keyof BitnobCardCustomer)[] = [
-    'customer_type', 'first_name', 'last_name', 'email', 'phone_number', 'dial_code',
-    'date_of_birth', 'id_type', 'id_number', 'line1', 'city', 'state', 'postal_code', 'country',
-  ]
-  for (const field of requiredCustomerFields) {
-    if (!customer[field]) return NextResponse.json({ error: `Missing customer.${field}` }, { status: 400 })
+  if (customer) {
+    const requiredCustomerFields: (keyof BitnobCardCustomer)[] = [
+      'customer_type', 'first_name', 'last_name', 'email', 'phone_number', 'dial_code',
+      'date_of_birth', 'id_type', 'id_number', 'line1', 'city', 'state', 'postal_code', 'country',
+    ]
+    for (const field of requiredCustomerFields) {
+      if (!customer[field]) return NextResponse.json({ error: `Missing customer.${field}` }, { status: 400 })
+    }
   }
   if (!occupation || !employmentStatus || !accountPurpose || !annualSalary || !expectedMonthlyVolume) {
     return NextResponse.json({ error: 'Missing KYC fields' }, { status: 400 })
   }
 
+  const program = resolveCardProgram(cardProgram)
+
   try {
     const kyc = await submitCardKyc({
-      customer,
+      customer: customerId ? undefined : customer,
+      customer_id: customerId || undefined,
       occupation,
       employment_status: employmentStatus as 'employed' | 'self_employed' | 'unemployed' | 'retired' | 'student',
       account_purpose: accountPurpose,
@@ -64,8 +74,10 @@ export async function POST(request: NextRequest) {
       place_of_birth: placeOfBirth || undefined,
       terms_of_service_accepted: true,
       id_front_image: idFrontImage || undefined,
+      id_back_image: idBackImage || undefined,
+      card_program: program,
     })
-    return NextResponse.json({ ok: true, kyc }, { status: 201 })
+    return NextResponse.json({ ok: true, kyc, card_program: program }, { status: 201 })
   } catch (err) {
     if (err instanceof BitnobApiError) {
       return NextResponse.json({ error: err.message }, { status: err.status >= 400 && err.status < 600 ? err.status : 502 })

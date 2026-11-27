@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { listCards, BitnobApiError } from '@/lib/bitnob'
+import { CARD_PROGRAMS, ISSUABLE_PROGRAMS, programSpec } from '@/lib/card-program'
 
 export async function GET() {
   const session = await getSession()
@@ -20,7 +21,13 @@ export async function GET() {
         owner_name: local?.owner_name ?? null,
       }
     })
-    return NextResponse.json({ cards, page_info: page.page_info })
+    return NextResponse.json({
+      cards,
+      page_info: page.page_info,
+      // Programme metadata so the UI can size the amount field and warn before a call fails.
+      programs: ISSUABLE_PROGRAMS.map(id => programSpec(id)),
+      all_programs: CARD_PROGRAMS,
+    })
   } catch (err) {
     const message = err instanceof BitnobApiError ? err.message : 'Failed to reach Bitnob'
     return NextResponse.json({ error: message }, { status: 502 })

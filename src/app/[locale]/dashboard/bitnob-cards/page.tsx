@@ -20,6 +20,7 @@ interface BitnobCard {
   owner_name: string | null
   failure_reason?: string
   created_at: string
+  card_program?: string
   billing_address?: {
     line1?: string
     line2?: string
@@ -30,6 +31,20 @@ interface BitnobCard {
   }
 }
 
+interface CardProgramSpec {
+  id: string
+  label: string
+  minOpeningUsd: number
+  maxOpeningUsd: number
+  nonWithdrawableUsd: number
+  requiresEncryptionKey: boolean
+  usesSecureView: boolean
+  individualOnly: boolean
+  requiresApprovedCustomerId: boolean
+  requiresIdFrontImage: boolean
+  supportsOffline: boolean
+}
+
 interface CardSecureDetails {
   card_id: string
   card_number: string
@@ -37,6 +52,16 @@ interface CardSecureDetails {
   expiry_month: string
   expiry_year: string
   name: string
+  secure_view_url?: string
+  secure_view_expires_at?: string
+  balance_amount?: number
+  balance_currency?: string
+}
+
+interface SecureDetailsResponse {
+  details: CardSecureDetails
+  decrypted: boolean
+  secureViewOnly: boolean
 }
 
 interface CardTx {
@@ -54,8 +79,18 @@ interface User {
   username: string
 }
 
+interface CustomerOption {
+  id: string
+  first_name: string
+  last_name: string
+  email: string
+  kyc_status: string
+  customer_type: string
+}
+
 const ISSUE_FORM_DEFAULT = {
-  ownerId: '', name: '', amount: '', customerType: 'individual',
+  ownerId: '', name: '', amount: '', customerType: 'individual', cardProgram: 'prepaid',
+  customerMode: 'new' as 'new' | 'existing', existingCustomerId: '',
   firstName: '', lastName: '', email: '', phoneNumber: '', dialCode: '',
   dateOfBirth: '', idType: 'passport', idNumber: '',
   line1: '', city: '', state: '', postalCode: '', country: '',
@@ -67,10 +102,26 @@ const ISSUE_FORM_DEFAULT = {
 
 const ID_TYPES_NO_IMAGE = new Set(['bvn', 'nin'])
 
+const PROGRAM_FALLBACK: CardProgramSpec = {
+  id: 'prepaid',
+  label: 'Prepaid',
+  minOpeningUsd: 2,
+  maxOpeningUsd: 2500,
+  nonWithdrawableUsd: 0,
+  requiresEncryptionKey: false,
+  usesSecureView: false,
+  individualOnly: false,
+  requiresApprovedCustomerId: false,
+  requiresIdFrontImage: false,
+  supportsOffline: true,
+}
+
 export default function BitnobCardsPage() {
   const t = useTranslations()
   const [cards, setCards] = useState<BitnobCard[]>([])
   const [users, setUsers] = useState<User[]>([])
+  const [programs, setPrograms] = useState<CardProgramSpec[]>([PROGRAM_FALLBACK])
+  const [existingCustomers, setExistingCustomers] = useState<CustomerOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -96,14 +147,17 @@ export default function BitnobCardsPage() {
   const [detailsLoading, setDetailsLoading] = useState(false)
   const [detailsError, setDetailsError] = useState('')
   const [showSensitive, setShowSensitive] = useState(false)
+  const [secureViewOnly, setSecureViewOnly] = useState(false)
+  const [detailsDecrypted, setDetailsDecrypted] = useState(false)
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      const [cardsRes, usersRes] = await Promise.all([
+      const [cardsRes, usersRes, customersRes] = await Promise.all([
         fetch('/api/bitnob/cards'),
         fetch('/api/users'),
+        fetch('/api/bitnob/customers?limit=100'),
       ])
       if (!cardsRes.ok) {
         const d = await cardsRes.json().catch(() => ({}))
@@ -112,7 +166,12 @@ export default function BitnobCardsPage() {
       }
       const data = await cardsRes.json()
       setCards(data.cards)
+      if (Array.isArray(data.programs) && data.programs.length > 0) setPrograms(data.programs)
       setUsers(await usersRes.json())
+      if (customersRes.ok) {
+        const customerData = await customersRes.json().catch(() => null)
+        if (Array.isArray(customerData?.customers)) setExistingCustomers(customerData.customers)
+      }
     } catch {
       setError('Failed to load cards')
     } finally {
@@ -136,7 +195,11 @@ export default function BitnobCardsPage() {
           currency: 'USD',
           ownerId: issueForm.ownerId ? Number(issueForm.ownerId) : null,
           contactlessPayment: issueForm.contactlessPayment,
-          customer: {
+          cardProgram: issueForm.cardProgram,
+          // Platinum/Premium only accept an already-approved customer_id; inline
+          // customer objects are refused for those programmes.
+          customerId: usingExistingCustomer ? issueForm.existingCustomerId : undefined,
+          customer: usingExistingCustomer ? undefined : {
             customer_type: issueForm.customerType,
             first_name: issueForm.firstName,
             last_name: issueForm.lastName,
@@ -152,19 +215,21 @@ export default function BitnobCardsPage() {
             postal_code: issueForm.postalCode,
             country: issueForm.country,
           },
-          occupation: issueForm.occupation,
-          employmentStatus: issueForm.employmentStatus,
-          accountPurpose: issueForm.accountPurpose,
-          annualSalary: issueForm.annualSalary,
-          expectedMonthlyVolume: issueForm.expectedMonthlyVolume,
-          placeOfBirth: issueForm.placeOfBirth || undefined,
-          idFrontImage: ID_TYPES_NO_IMAGE.has(issueForm.idType) ? undefined : (issueForm.idFrontImage || undefined),
+          ...(usingExistingCustomer ? {} : {
+            occupation: issueForm.occupation,
+            employmentStatus: issueForm.employmentStatus,
+            accountPurpose: issueForm.accountPurpose,
+            annualSalary: issueForm.annualSalary,
+            expectedMonthlyVolume: issueForm.expectedMonthlyVolume,
+            placeOfBirth: issueForm.placeOfBirth || undefined,
+            idFrontImage: ID_TYPES_NO_IMAGE.has(issueForm.idType) ? undefined : (issueForm.idFrontImage || undefined),
+          }),
         }),
       })
       if (!res.ok) {
         const d = await res.json().catch(() => ({}))
         if (d.kyc_status === 'pending') {
-          setIssueError(t('cards.kycPending'))
+          setIssueError(d.verification_link ? `${t('cards.kycPending')} — ${d.verification_link}` : t('cards.kycPending'))
         } else if (d.kyc_status === 'rejected') {
           setIssueError(t('cards.kycRejected'))
         } else {
@@ -250,6 +315,8 @@ export default function BitnobCardsPage() {
     setDetailsError('')
     setSecureDetails(null)
     setShowSensitive(false)
+    setSecureViewOnly(false)
+    setDetailsDecrypted(false)
     try {
       const res = await fetch(`/api/bitnob/cards/${card.id}`)
       if (!res.ok) {
@@ -257,7 +324,10 @@ export default function BitnobCardsPage() {
         setDetailsError(d.error || 'Failed to load card details')
         return
       }
-      setSecureDetails(await res.json())
+      const data: SecureDetailsResponse = await res.json()
+      setSecureDetails(data.details)
+      setSecureViewOnly(data.secureViewOnly)
+      setDetailsDecrypted(data.decrypted)
     } catch {
       setDetailsError('Failed to load card details')
     } finally {
@@ -267,6 +337,23 @@ export default function BitnobCardsPage() {
 
   const activeCards = cards.filter(c => c.created_status === 'completed')
   const failedCards = cards.filter(c => c.created_status === 'failed')
+  const selectedProgram: CardProgramSpec =
+    programs.find(p => p.id === issueForm.cardProgram) || PROGRAM_FALLBACK
+  // Platinum/Premium cannot take an inline customer, so those programmes are forced onto
+  // an existing KYC-approved customer regardless of the toggle.
+  const usingExistingCustomer = selectedProgram.requiresApprovedCustomerId || issueForm.customerMode === 'existing'
+  const eligibleCustomers = existingCustomers.filter(c =>
+    c.kyc_status === 'approved' && (!selectedProgram.individualOnly || c.customer_type === 'individual'),
+  )
+  const showIdFrontImage = !ID_TYPES_NO_IMAGE.has(issueForm.idType)
+
+  function programLabel(id?: string) {
+    return programs.find(p => p.id === id)?.label || id || ''
+  }
+
+  const selectedWithdrawFloor = fundModal?.card_program
+    ? (programs.find(p => p.id === fundModal.card_program)?.nonWithdrawableUsd ?? 0)
+    : 0
 
   return (
     <div>
@@ -292,13 +379,27 @@ export default function BitnobCardsPage() {
                 </select>
               </div>
               <div className="space-y-1">
+                <Label>{t('cards.cardProgram')}</Label>
+                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.cardProgram} onChange={e => setIssueForm(f => ({ ...f, cardProgram: e.target.value }))}>
+                  {programs.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+                {selectedProgram.id !== 'prepaid' && (
+                  <p className="text-xs text-zinc-400">{t('bitnobCards.platinumHint')}</p>
+                )}
+              </div>
+              <div className="space-y-1">
                 <Label>{t('cards.cardholderName')}</Label>
                 <Input value={issueForm.name} onChange={e => setIssueForm(f => ({ ...f, name: e.target.value }))} required />
               </div>
               <div className="space-y-1">
                 <Label>{t('cards.fundingAmount')}</Label>
-                <Input type="number" min="3" max="2500" step="0.01" value={issueForm.amount} onChange={e => setIssueForm(f => ({ ...f, amount: e.target.value }))} required />
-                <p className="text-xs text-zinc-400">{t('cards.fundingAmountHint')}</p>
+                <Input type="number" min={selectedProgram.minOpeningUsd} max={selectedProgram.maxOpeningUsd} step="0.01" value={issueForm.amount} onChange={e => setIssueForm(f => ({ ...f, amount: e.target.value }))} required />
+                <p className="text-xs text-zinc-400">
+                  {t('cards.fundingAmountHintDynamic', { min: selectedProgram.minOpeningUsd, max: selectedProgram.maxOpeningUsd.toLocaleString() })}
+                </p>
+                {selectedProgram.nonWithdrawableUsd > 0 && (
+                  <p className="text-xs text-amber-600">{t('bitnobCards.preloadedBalanceHint', { amount: selectedProgram.nonWithdrawableUsd })}</p>
+                )}
               </div>
               <div className="flex items-center gap-2 py-2">
                 <input
@@ -311,91 +412,121 @@ export default function BitnobCardsPage() {
                 <Label htmlFor="contactlessPayment" className="cursor-pointer font-normal">{t('cards.contactlessPayment')}</Label>
               </div>
               <div className="pt-2 border-t border-zinc-100" />
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>{t('cards.customerType')}</Label>
-                  <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.customerType} onChange={e => setIssueForm(f => ({ ...f, customerType: e.target.value }))}>
-                    <option value="individual">{t('cards.individual')}</option>
-                    <option value="business">{t('cards.business')}</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <Label>{t('cards.idType')}</Label>
-                  <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.idType} onChange={e => setIssueForm(f => ({ ...f, idType: e.target.value }))}>
-                    <option value="passport">{t('cards.passport')}</option>
-                    <option value="national_id">{t('cards.nationalId')}</option>
-                    <option value="drivers_license">{t('cards.driversLicense')}</option>
-                    <option value="bvn">{t('cards.bvn')}</option>
-                    <option value="nin">{t('cards.nin')}</option>
-                    <option value="vnin">{t('cards.vnin')}</option>
-                    <option value="voters_card">{t('cards.votersCard')}</option>
-                    <option value="ghana_card">{t('cards.ghanaCard')}</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.firstName')}</Label><Input value={issueForm.firstName} onChange={e => setIssueForm(f => ({ ...f, firstName: e.target.value }))} required /></div>
-                <div className="space-y-1"><Label>{t('cards.lastName')}</Label><Input value={issueForm.lastName} onChange={e => setIssueForm(f => ({ ...f, lastName: e.target.value }))} required /></div>
-              </div>
-              <div className="space-y-1"><Label>{t('cards.email')}</Label><Input type="email" value={issueForm.email} onChange={e => setIssueForm(f => ({ ...f, email: e.target.value }))} required /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.dialCode')}</Label><Input placeholder="+60" value={issueForm.dialCode} onChange={e => setIssueForm(f => ({ ...f, dialCode: e.target.value }))} required /></div>
-                <div className="space-y-1"><Label>{t('cards.phoneNumber')}</Label><Input value={issueForm.phoneNumber} onChange={e => setIssueForm(f => ({ ...f, phoneNumber: e.target.value }))} required /></div>
-              </div>
-              <div className="space-y-1"><Label>{t('cards.dateOfBirth')}</Label><Input type="date" value={issueForm.dateOfBirth} onChange={e => setIssueForm(f => ({ ...f, dateOfBirth: e.target.value }))} required /></div>
-              <div className="space-y-1"><Label>{t('cards.idNumber')}</Label><Input value={issueForm.idNumber} onChange={e => setIssueForm(f => ({ ...f, idNumber: e.target.value }))} required /></div>
-              {!ID_TYPES_NO_IMAGE.has(issueForm.idType) && (
-                <div className="space-y-1">
-                  <Label>{t('cards.idFrontImage')}</Label>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm file:mr-2 file:rounded file:border-0 file:bg-zinc-100 file:px-2 file:py-1"
-                    onChange={async e => {
-                      const file = e.target.files?.[0]
-                      if (!file) return
-                      setCompressingImage(true)
-                      try {
-                        const base64 = await compressImageToBase64(file)
-                        setIssueForm(f => ({ ...f, idFrontImage: base64 }))
-                      } finally {
-                        setCompressingImage(false)
-                      }
-                    }}
-                    required
-                  />
-                  {compressingImage && <p className="text-xs text-zinc-400">{t('cards.compressingImage')}</p>}
+              {!selectedProgram.requiresApprovedCustomerId && (
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" variant={issueForm.customerMode === 'new' ? 'default' : 'outline'} onClick={() => setIssueForm(f => ({ ...f, customerMode: 'new' }))}>{t('bitnobCards.newCustomer')}</Button>
+                  <Button type="button" size="sm" variant={issueForm.customerMode === 'existing' ? 'default' : 'outline'} onClick={() => setIssueForm(f => ({ ...f, customerMode: 'existing' }))}>{t('bitnobCards.existingCustomer')}</Button>
                 </div>
               )}
-              <div className="space-y-1"><Label>{t('cards.addressLine1')}</Label><Input value={issueForm.line1} onChange={e => setIssueForm(f => ({ ...f, line1: e.target.value }))} required /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.city')}</Label><Input value={issueForm.city} onChange={e => setIssueForm(f => ({ ...f, city: e.target.value }))} required /></div>
-                <div className="space-y-1"><Label>{t('cards.state')}</Label><Input value={issueForm.state} onChange={e => setIssueForm(f => ({ ...f, state: e.target.value }))} required /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.postalCode')}</Label><Input value={issueForm.postalCode} onChange={e => setIssueForm(f => ({ ...f, postalCode: e.target.value }))} required /></div>
-                <div className="space-y-1"><Label>{t('cards.country')}</Label><Input placeholder="MYS" maxLength={3} value={issueForm.country} onChange={e => setIssueForm(f => ({ ...f, country: e.target.value.toUpperCase() }))} required /></div>
-              </div>
-              <div className="pt-2 border-t border-zinc-100" />
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.occupation')}</Label><Input value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required /></div>
-                <div className="space-y-1">
-                  <Label>{t('cards.employmentStatus')}</Label>
-                  <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.employmentStatus} onChange={e => setIssueForm(f => ({ ...f, employmentStatus: e.target.value }))}>
-                    <option value="employed">{t('cards.employed')}</option>
-                    <option value="self_employed">{t('cards.selfEmployed')}</option>
-                    <option value="unemployed">{t('cards.unemployed')}</option>
-                    <option value="retired">{t('cards.retired')}</option>
-                    <option value="student">{t('cards.student')}</option>
-                  </select>
+              {selectedProgram.requiresApprovedCustomerId && (
+                <div className="rounded-lg bg-violet-50 border border-violet-100 text-violet-700 text-xs px-3 py-2">
+                  {t('bitnobCards.existingCustomerRequired', { program: selectedProgram.label })}
                 </div>
-              </div>
-              <div className="space-y-1"><Label>{t('cards.accountPurpose')}</Label><Input value={issueForm.accountPurpose} onChange={e => setIssueForm(f => ({ ...f, accountPurpose: e.target.value }))} required /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>{t('cards.annualSalary')}</Label><Input type="number" min="0" value={issueForm.annualSalary} onChange={e => setIssueForm(f => ({ ...f, annualSalary: e.target.value }))} required /></div>
-                <div className="space-y-1"><Label>{t('cards.expectedMonthlyVolume')}</Label><Input type="number" min="0" value={issueForm.expectedMonthlyVolume} onChange={e => setIssueForm(f => ({ ...f, expectedMonthlyVolume: e.target.value }))} required /></div>
-              </div>
-              <div className="space-y-1"><Label>{t('cards.placeOfBirth')}</Label><Input value={issueForm.placeOfBirth} onChange={e => setIssueForm(f => ({ ...f, placeOfBirth: e.target.value }))} /></div>
+              )}
+              {usingExistingCustomer ? (
+                <div className="space-y-1">
+                  <Label>{t('bitnobCards.kycApprovedCustomer')}</Label>
+                  <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-mono" value={issueForm.existingCustomerId} onChange={e => setIssueForm(f => ({ ...f, existingCustomerId: e.target.value }))} required>
+                    <option value="">—</option>
+                    {eligibleCustomers.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.first_name} {c.last_name} · {c.email} · {c.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                  {eligibleCustomers.length === 0 && (
+                    <p className="text-xs text-amber-600">{t('bitnobCards.noEligibleCustomers')}</p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label>{t('cards.customerType')}</Label>
+                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.customerType} onChange={e => setIssueForm(f => ({ ...f, customerType: e.target.value }))}>
+                        <option value="individual">{t('cards.individual')}</option>
+                        <option value="business">{t('cards.business')}</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>{t('cards.idType')}</Label>
+                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.idType} onChange={e => setIssueForm(f => ({ ...f, idType: e.target.value }))}>
+                        <option value="passport">{t('cards.passport')}</option>
+                        <option value="national_id">{t('cards.nationalId')}</option>
+                        <option value="drivers_license">{t('cards.driversLicense')}</option>
+                        <option value="bvn">{t('cards.bvn')}</option>
+                        <option value="nin">{t('cards.nin')}</option>
+                        <option value="vnin">{t('cards.vnin')}</option>
+                        <option value="voters_card">{t('cards.votersCard')}</option>
+                        <option value="ghana_card">{t('cards.ghanaCard')}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.firstName')}</Label><Input value={issueForm.firstName} onChange={e => setIssueForm(f => ({ ...f, firstName: e.target.value }))} required /></div>
+                    <div className="space-y-1"><Label>{t('cards.lastName')}</Label><Input value={issueForm.lastName} onChange={e => setIssueForm(f => ({ ...f, lastName: e.target.value }))} required /></div>
+                  </div>
+                  <div className="space-y-1"><Label>{t('cards.email')}</Label><Input type="email" value={issueForm.email} onChange={e => setIssueForm(f => ({ ...f, email: e.target.value }))} required /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.dialCode')}</Label><Input placeholder="+60" value={issueForm.dialCode} onChange={e => setIssueForm(f => ({ ...f, dialCode: e.target.value }))} required /></div>
+                    <div className="space-y-1"><Label>{t('cards.phoneNumber')}</Label><Input value={issueForm.phoneNumber} onChange={e => setIssueForm(f => ({ ...f, phoneNumber: e.target.value }))} required /></div>
+                  </div>
+                  <div className="space-y-1"><Label>{t('cards.dateOfBirth')}</Label><Input type="date" value={issueForm.dateOfBirth} onChange={e => setIssueForm(f => ({ ...f, dateOfBirth: e.target.value }))} required /></div>
+                  <div className="space-y-1"><Label>{t('cards.idNumber')}</Label><Input value={issueForm.idNumber} onChange={e => setIssueForm(f => ({ ...f, idNumber: e.target.value }))} required /></div>
+                  {showIdFrontImage && (
+                    <div className="space-y-1">
+                      <Label>{t('cards.idFrontImage')}</Label>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm file:mr-2 file:rounded file:border-0 file:bg-zinc-100 file:px-2 file:py-1"
+                        onChange={async e => {
+                          const file = e.target.files?.[0]
+                          if (!file) return
+                          setCompressingImage(true)
+                          try {
+                            const base64 = await compressImageToBase64(file)
+                            setIssueForm(f => ({ ...f, idFrontImage: base64 }))
+                          } finally {
+                            setCompressingImage(false)
+                          }
+                        }}
+                        required
+                      />
+                      {compressingImage && <p className="text-xs text-zinc-400">{t('cards.compressingImage')}</p>}
+                    </div>
+                  )}
+                  <div className="space-y-1"><Label>{t('cards.addressLine1')}</Label><Input value={issueForm.line1} onChange={e => setIssueForm(f => ({ ...f, line1: e.target.value }))} required /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.city')}</Label><Input value={issueForm.city} onChange={e => setIssueForm(f => ({ ...f, city: e.target.value }))} required /></div>
+                    <div className="space-y-1"><Label>{t('cards.state')}</Label><Input value={issueForm.state} onChange={e => setIssueForm(f => ({ ...f, state: e.target.value }))} required /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.postalCode')}</Label><Input value={issueForm.postalCode} onChange={e => setIssueForm(f => ({ ...f, postalCode: e.target.value }))} required /></div>
+                    <div className="space-y-1"><Label>{t('cards.country')}</Label><Input placeholder="MYS" maxLength={3} value={issueForm.country} onChange={e => setIssueForm(f => ({ ...f, country: e.target.value.toUpperCase() }))} required /></div>
+                  </div>
+                  <div className="pt-2 border-t border-zinc-100" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.occupation')}</Label><Input value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required /></div>
+                    <div className="space-y-1">
+                      <Label>{t('cards.employmentStatus')}</Label>
+                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.employmentStatus} onChange={e => setIssueForm(f => ({ ...f, employmentStatus: e.target.value }))}>
+                        <option value="employed">{t('cards.employed')}</option>
+                        <option value="self_employed">{t('cards.selfEmployed')}</option>
+                        <option value="unemployed">{t('cards.unemployed')}</option>
+                        <option value="retired">{t('cards.retired')}</option>
+                        <option value="student">{t('cards.student')}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="space-y-1"><Label>{t('cards.accountPurpose')}</Label><Input value={issueForm.accountPurpose} onChange={e => setIssueForm(f => ({ ...f, accountPurpose: e.target.value }))} required /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label>{t('cards.annualSalary')}</Label><Input type="number" min="0" value={issueForm.annualSalary} onChange={e => setIssueForm(f => ({ ...f, annualSalary: e.target.value }))} required /></div>
+                    <div className="space-y-1"><Label>{t('cards.expectedMonthlyVolume')}</Label><Input type="number" min="0" value={issueForm.expectedMonthlyVolume} onChange={e => setIssueForm(f => ({ ...f, expectedMonthlyVolume: e.target.value }))} required /></div>
+                  </div>
+                  <div className="space-y-1"><Label>{t('cards.placeOfBirth')}</Label><Input value={issueForm.placeOfBirth} onChange={e => setIssueForm(f => ({ ...f, placeOfBirth: e.target.value }))} /></div>
+                </>
+              )}
               <div className="flex gap-2 pt-2">
                 <Button type="submit" disabled={issuing || compressingImage}>{issuing ? t('cards.issuing') : t('cards.issueCard')}</Button>
                 <Button type="button" variant="outline" onClick={() => { setShowIssue(false); setIssueError('') }}>{t('common.cancel')}</Button>
@@ -415,9 +546,26 @@ export default function BitnobCardsPage() {
               <Button size="sm" variant={fundAction === 'fund' ? 'default' : 'outline'} onClick={() => setFundAction('fund')}>{t('cards.topup')}</Button>
               <Button size="sm" variant={fundAction === 'withdraw' ? 'destructive' : 'outline'} onClick={() => setFundAction('withdraw')}>{t('cards.deduct')}</Button>
             </div>
+            {fundModal.card_program && fundModal.card_program !== 'prepaid' && (
+              <p className="text-xs text-zinc-500 mb-3">
+                {programLabel(fundModal.card_program)}
+                {fundAction === 'withdraw' && selectedWithdrawFloor > 0 && ` — ${t('bitnobCards.withdrawFloorHint', { amount: selectedWithdrawFloor })}`}
+              </p>
+            )}
             {fundError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{fundError}</div>}
             <form onSubmit={submitFund} className="space-y-3">
-              <div className="space-y-1"><Label>{t('cards.amount')} (USD)</Label><Input type="number" min="0.01" step="0.01" value={fundAmount} onChange={e => setFundAmount(e.target.value)} required /></div>
+              <div className="space-y-1">
+                <Label>{t('cards.amount')} (USD)</Label>
+                <Input
+                  type="number"
+                  min="0.01"
+                  max={fundAction === 'withdraw' && selectedWithdrawFloor > 0 ? Math.max(0.01, fundModal.display_amount - selectedWithdrawFloor) : undefined}
+                  step="0.01"
+                  value={fundAmount}
+                  onChange={e => setFundAmount(e.target.value)}
+                  required
+                />
+              </div>
               <div className="flex gap-2 pt-2">
                 <Button type="submit" disabled={funding}>{funding ? '...' : t('common.confirm')}</Button>
                 <Button type="button" variant="outline" onClick={() => { setFundModal(null); setFundAmount(''); setFundError('') }}>{t('common.cancel')}</Button>
@@ -487,19 +635,23 @@ export default function BitnobCardsPage() {
                 <div>
                   <p className="text-xs text-zinc-500 mb-1">{t('cards.cardNumber')}</p>
                   <p className="font-mono text-sm tracking-widest">
-                    {showSensitive
-                      ? `${secureDetails.card_number.slice(0,4)} ${secureDetails.card_number.slice(4,8)} ${secureDetails.card_number.slice(8,12)} ${secureDetails.card_number.slice(12)}`
-                      : detailsModal.masked_pan}
+                    {secureViewOnly
+                      ? detailsModal.masked_pan
+                      : showSensitive && secureDetails.card_number
+                        ? secureDetails.card_number.replace(/(.{4})(?=.)/g, '$1 ')
+                        : detailsModal.masked_pan}
                   </p>
                 </div>
                 <div className="flex gap-6">
                   <div>
                     <p className="text-xs text-zinc-500 mb-1">{t('cards.expiresAt')}</p>
-                    <p className="font-mono text-sm">{showSensitive ? `${secureDetails.expiry_month}/${secureDetails.expiry_year}` : '**/**'}</p>
+                    <p className="font-mono text-sm">
+                      {secureViewOnly ? '**/**' : showSensitive && secureDetails.expiry_month ? `${secureDetails.expiry_month}/${secureDetails.expiry_year}` : '**/**'}
+                    </p>
                   </div>
                   <div>
                     <p className="text-xs text-zinc-500 mb-1">{t('cards.cvc')}</p>
-                    <p className="font-mono text-sm">{showSensitive ? secureDetails.cvv : '***'}</p>
+                    <p className="font-mono text-sm">{!secureViewOnly && showSensitive && secureDetails.cvv ? secureDetails.cvv : '***'}</p>
                   </div>
                 </div>
                 <div>
@@ -521,16 +673,39 @@ export default function BitnobCardsPage() {
                     </p>
                   </div>
                 )}
-                {!showSensitive && (
+                {secureViewOnly && secureDetails.secure_view_url && (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-3 space-y-2">
+                    <p className="text-xs text-zinc-600">{t('bitnobCards.secureViewHint')}</p>
+                    <a
+                      href={secureDetails.secure_view_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700"
+                    >
+                      {t('bitnobCards.openSecureView')}
+                    </a>
+                    {secureDetails.secure_view_expires_at && (
+                      <p className="text-xs text-zinc-400">
+                        {t('bitnobCards.secureViewExpires', { time: new Date(secureDetails.secure_view_expires_at).toLocaleTimeString() })}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {!showSensitive && !secureViewOnly && (
                   <div className="rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-xs px-3 py-2">
                     {t('bitnobCards.sensitiveWarning')}
                   </div>
                 )}
+                {detailsDecrypted && (
+                  <p className="text-xs text-emerald-600">{t('bitnobCards.decryptedNotice')}</p>
+                )}
                 <div className="flex gap-2 pt-2">
-                  <Button size="sm" variant={showSensitive ? 'destructive' : 'default'} onClick={() => setShowSensitive(v => !v)}>
-                    {showSensitive ? t('bitnobCards.hideDetails') : t('bitnobCards.showDetails')}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => { setDetailsModal(null); setShowSensitive(false) }}>{t('common.cancel')}</Button>
+                  {!secureViewOnly && (
+                    <Button size="sm" variant={showSensitive ? 'destructive' : 'default'} onClick={() => setShowSensitive(v => !v)}>
+                      {showSensitive ? t('bitnobCards.hideDetails') : t('bitnobCards.showDetails')}
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" onClick={() => { setDetailsModal(null); setShowSensitive(false); setSecureViewOnly(false); setDetailsDecrypted(false) }}>{t('common.cancel')}</Button>
                 </div>
               </div>
             ) : null}
@@ -564,7 +739,14 @@ export default function BitnobCardsPage() {
                       <tbody className="divide-y divide-zinc-100">
                         {activeCards.map(card => (
                           <tr key={card.id} className="hover:bg-zinc-50">
-                            <td className="px-4 py-3 font-mono text-xs">{card.masked_pan || '—'}</td>
+                            <td className="px-4 py-3 font-mono text-xs">
+                              {card.masked_pan || '—'}
+                              {card.card_program && card.card_program !== 'prepaid' && (
+                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-100">
+                                  {programLabel(card.card_program)}
+                                </span>
+                              )}
+                            </td>
                             <td className="px-4 py-3 text-zinc-600 text-xs">{card.name}</td>
                             <td className="px-4 py-3 font-medium text-xs">${card.display_amount} {card.balance_currency}</td>
                             <td className="px-4 py-3">
@@ -597,7 +779,14 @@ export default function BitnobCardsPage() {
                       <div key={card.id} className="bg-white rounded-2xl shadow-md p-5">
                         <div className="flex items-start justify-between mb-2">
                           <div>
-                            <p className="font-mono text-xs">{card.masked_pan || '—'}</p>
+                            <p className="font-mono text-xs">
+                              {card.masked_pan || '—'}
+                              {card.card_program && card.card_program !== 'prepaid' && (
+                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-100">
+                                  {programLabel(card.card_program)}
+                                </span>
+                              )}
+                            </p>
                             <p className="text-sm font-medium mt-0.5">{card.name}</p>
                           </div>
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${card.status === 'active' ? 'bg-green-50 text-green-700 border-green-100' : 'bg-red-50 text-red-700 border-red-100'}`}>{card.status}</span>
