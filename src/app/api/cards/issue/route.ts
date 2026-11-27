@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
       currency,
       name,
       reference,
-      card_brand: cardBrand || undefined,
+      card_brand: cardBrand === 'visa' || cardBrand === 'mastercard' ? cardBrand : undefined,
       contactless_payment: contactlessPayment ?? false,
       customer_id: resolvedCustomerId,
       card_program: program,

@@ -1,0 +1,94 @@
+Bitnob 卡片加密密钥 — 部署步骤
+================================
+
+只做一次。以下命令都很短，复制粘贴不会被终端折行打断。
+
+
+第 1 步：生成密钥对
+--------------------
+
+把 scripts/generate-bitnob-keys.js 上传到服务器（或者在服务器上 git pull），
+然后在项目根目录执行：
+
+    node scripts/generate-bitnob-keys.js
+
+脚本会在当前目录生成两个文件：
+
+    bitnob-cards-public.pem    公钥  —— 贴给 Bitnob
+    bitnob-cards-private.pem   私钥  —— 只留在服务器
+
+脚本跑完会把公钥完整打印出来，并自动检查是否为完整的 9 行 / 结尾 IDAQAB。
+
+
+第 2 步：把公钥注册到 Bitnob
+------------------------------
+
+打开 Bitnob Dashboard：
+
+    Settings -> Controls -> Card encryption key
+
+点 "Add new key"，把 bitnob-cards-public.pem 的**整个文件内容**粘进去。
+
+注意：
+  - 必须包含 -----BEGIN PUBLIC KEY----- 和 -----END PUBLIC KEY----- 两行
+  - 不要手抄，不要重新排版，直接复制文件内容
+  - 注册新密钥会替换旧的（这就是轮换方式）
+
+查看文件内容：
+
+    cat bitnob-cards-public.pem
+
+
+第 3 步：安置私钥
+------------------
+
+把私钥移出项目目录，避免误提交：
+
+    mkdir -p /etc/card-admin
+    mv bitnob-cards-private.pem /etc/card-admin/
+    chmod 600 /etc/card-admin/bitnob-cards-private.pem
+
+如果 Node 进程不是以 root 运行的，把文件属主改成运行用户：
+
+    chown <运行用户> /etc/card-admin/bitnob-cards-private.pem
+
+（用 ps aux | grep node 可以查出实际运行用户）
+
+
+第 4 步：配置 .env
+-------------------
+
+在 .env 里加：
+
+    BITNOB_CARDS_PRIVATE_KEY_PATH=/etc/card-admin/bitnob-cards-private.pem
+
+可选，切换默认卡种（不写就是 prepaid）：
+
+    BITNOB_DEFAULT_CARD_PROGRAM=prepaid
+
+
+第 5 步：重启并验证
+--------------------
+
+重启应用，然后确认密钥可读：
+
+    sudo -u <运行用户> head -1 /etc/card-admin/bitnob-cards-private.pem
+
+应该输出 -----BEGIN PRIVATE KEY-----。如果报 Permission denied，说明第 3 步的 chown 没做对。
+
+最后在后台发一张 prepaid_platinum 卡，点"卡片资料"验证：
+  - 能正常返回 secure_view_url  -> 全部配置正确
+  - 返回 422                     -> 公钥还没在 Bitnob 注册（第 2 步）
+  - 报解密失败 / 密钥不匹配      -> 私钥和注册的公钥不是同一对（重新走第 1 步）
+
+
+重要提醒
+---------
+
+1. 私钥泄露 = 所有卡号 CVV 泄露。不要提交到 git，不要贴到聊天窗口，
+   不要发给任何人（包括 Bitnob）。
+2. 私钥丢失无法恢复，只能重新生成一对并在 Bitnob 重新注册。
+3. prepaid_platinum 还需要 Bitnob 给你的公司单独开通该卡种权限。
+   没开通的话建卡会返回 400，这不是代码问题。
+4. 公钥注册完成后，服务器上的 bitnob-cards-public.pem 可以删掉，
+   运行时用不到它。

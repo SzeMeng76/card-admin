@@ -56,6 +56,14 @@ function initSchema(db: Database.Database) {
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS webhook_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id TEXT UNIQUE NOT NULL,
+      event TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      received_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `)
   // Migrate: add cvc and cardholder columns if missing
   const cardCols = db.prepare(`PRAGMA table_info(cards)`).all() as any[]
@@ -148,6 +156,8 @@ export const db = {
       getDb().prepare('INSERT INTO cards (card_number, owner_id, balance, note, expires_at, cvc, cardholder, currency, billing_address, provider, provider_card_id, card_program) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(cardNumber, ownerId, balance, note, expiresAt, cvc, cardholder, currency, billingAddress, provider, providerCardId, cardProgram),
     updateStatus: (id: number, status: string) =>
       getDb().prepare('UPDATE cards SET status = ? WHERE id = ?').run(status, id),
+    updateNote: (id: number, note: string) =>
+      getDb().prepare('UPDATE cards SET note = ? WHERE id = ?').run(note, id),
     updateInfo: (id: number, cvc: string | null, cardholder: string | null, expiresAt: string | null, note: string, ownerId: number | null, currency: string, billingAddress: string | null = null) =>
       getDb().prepare('UPDATE cards SET cvc = ?, cardholder = ?, expires_at = ?, note = ?, owner_id = ?, currency = ?, billing_address = ? WHERE id = ?').run(cvc, cardholder, expiresAt, note, ownerId, currency, billingAddress, id),
     updateCardNumber: (id: number, cardNumber: string) =>
@@ -272,6 +282,26 @@ export const db = {
         LEFT JOIN users u ON a.created_by = u.id
         ORDER BY a.created_at DESC LIMIT ?
       `).all(limit) as any[],
+  },
+  webhookEvents: {
+    /**
+     * Records a delivery. Returns false when the event_id was already seen, so
+     * the caller can drop a retry instead of processing it twice.
+     */
+    record: (eventId: string, event: string, payload: string): boolean => {
+      const res = getDb()
+        .prepare('INSERT OR IGNORE INTO webhook_events (event_id, event, payload) VALUES (?, ?, ?)')
+        .run(eventId, event, payload)
+      return res.changes > 0
+    },
+    has: (eventId: string) =>
+      Boolean(getDb().prepare('SELECT 1 FROM webhook_events WHERE event_id = ?').get(eventId)),
+    list: (limit = 50) =>
+      getDb().prepare('SELECT * FROM webhook_events ORDER BY received_at DESC LIMIT ?').all(limit) as any[],
+    prune: (keep = 5000) =>
+      getDb().prepare(
+        'DELETE FROM webhook_events WHERE id NOT IN (SELECT id FROM webhook_events ORDER BY id DESC LIMIT ?)',
+      ).run(keep),
   },
 }
 

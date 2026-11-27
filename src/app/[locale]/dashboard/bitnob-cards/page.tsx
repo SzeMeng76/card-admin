@@ -150,6 +150,19 @@ export default function BitnobCardsPage() {
   const [secureViewOnly, setSecureViewOnly] = useState(false)
   const [detailsDecrypted, setDetailsDecrypted] = useState(false)
 
+  const [terminateModal, setTerminateModal] = useState<BitnobCard | null>(null)
+  const [terminateReason, setTerminateReason] = useState('')
+  const [terminating, setTerminating] = useState(false)
+  const [terminateError, setTerminateError] = useState('')
+
+  const [limitsModal, setLimitsModal] = useState<BitnobCard | null>(null)
+  const [limitForm, setLimitForm] = useState<Record<string, string>>({})
+  const [savingLimits, setSavingLimits] = useState(false)
+  const [limitsError, setLimitsError] = useState('')
+
+  const [occupations, setOccupations] = useState<string[]>([])
+  const [depositAddresses, setDepositAddresses] = useState<{ network: string; address: string }[]>([])
+
   async function load() {
     setLoading(true)
     setError('')
@@ -171,6 +184,19 @@ export default function BitnobCardsPage() {
       if (customersRes.ok) {
         const customerData = await customersRes.json().catch(() => null)
         if (Array.isArray(customerData?.customers)) setExistingCustomers(customerData.customers)
+      }
+      // Occupation is a code list, not free text. Falls back to manual entry if unavailable.
+      try {
+        const metaRes = await fetch('/api/bitnob/kyc/metadata')
+        if (metaRes.ok) {
+          const meta = await metaRes.json()
+          const codes = (meta.occupations ?? [])
+            .map((o: any) => o.code || o.value || o.name)
+            .filter((c: unknown): c is string => typeof c === 'string' && c.length > 0)
+          setOccupations(codes)
+        }
+      } catch {
+        // Optional — the form still accepts a typed value.
       }
     } catch {
       setError('Failed to load cards')
@@ -262,6 +288,73 @@ export default function BitnobCardsPage() {
     load()
   }
 
+  async function submitTerminate(e: React.FormEvent) {
+    e.preventDefault()
+    if (!terminateModal) return
+    setTerminating(true)
+    setTerminateError('')
+    try {
+      const res = await fetch(`/api/bitnob/cards/${terminateModal.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: terminateReason }),
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        setTerminateError(d.error || t('bitnobCards.terminateFailed'))
+        return
+      }
+      setTerminateModal(null)
+      setTerminateReason('')
+      load()
+    } catch {
+      setTerminateError(t('bitnobCards.terminateFailed'))
+    } finally {
+      setTerminating(false)
+    }
+  }
+
+  async function submitLimits(e: React.FormEvent) {
+    e.preventDefault()
+    if (!limitsModal) return
+    setSavingLimits(true)
+    setLimitsError('')
+    try {
+      // The form is in whole USD; Bitnob takes micro-units.
+      const limits: Record<string, number> = {}
+      for (const [key, raw] of Object.entries(limitForm)) {
+        if (!raw) continue
+        const value = Number(raw)
+        if (!Number.isFinite(value) || value < 0) {
+          setLimitsError(t('bitnobCards.limitInvalid'))
+          return
+        }
+        limits[key] = Math.round(value * 1_000_000)
+      }
+      if (Object.keys(limits).length === 0) {
+        setLimitsError(t('bitnobCards.limitRequired'))
+        return
+      }
+      const res = await fetch(`/api/bitnob/cards/${limitsModal.id}/spend-limits`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limits }),
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        setLimitsError(d.error || t('bitnobCards.limitFailed'))
+        return
+      }
+      setLimitsModal(null)
+      setLimitForm({})
+      load()
+    } catch {
+      setLimitsError(t('bitnobCards.limitFailed'))
+    } finally {
+      setSavingLimits(false)
+    }
+  }
+
   async function submitFund(e: React.FormEvent) {
     e.preventDefault()
     if (!fundModal) return
@@ -317,6 +410,14 @@ export default function BitnobCardsPage() {
     setShowSensitive(false)
     setSecureViewOnly(false)
     setDetailsDecrypted(false)
+    setDepositAddresses([])
+    // Collateral cards are funded by the cardholder sending stablecoins to a per-network address.
+    if (card.card_program === 'collateral') {
+      fetch(`/api/bitnob/cards/${card.id}/deposit-addresses`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { if (Array.isArray(d?.addresses)) setDepositAddresses(d.addresses) })
+        .catch(() => {})
+    }
     try {
       const res = await fetch(`/api/bitnob/cards/${card.id}`)
       if (!res.ok) {
@@ -350,6 +451,28 @@ export default function BitnobCardsPage() {
   function programLabel(id?: string) {
     return programs.find(p => p.id === id)?.label || id || ''
   }
+
+  // Bitnob returns pending | active | frozen | blocked | pending_termination | terminated | failed.
+  function statusStyle(status: string) {
+    switch (status) {
+      case 'active':
+        return 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border-green-100'
+      case 'frozen':
+        return 'bg-gradient-to-br from-blue-50 to-sky-50 text-blue-700 border-blue-100'
+      case 'pending':
+      case 'pending_termination':
+        return 'bg-amber-50 text-amber-700 border-amber-100'
+      case 'blocked':
+        return 'bg-orange-50 text-orange-700 border-orange-100'
+      case 'terminated':
+      case 'failed':
+        return 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border-red-100'
+      default:
+        return 'bg-zinc-50 text-zinc-600 border-zinc-200'
+    }
+  }
+
+  const isLive = (card: BitnobCard) => card.status === 'active' || card.status === 'frozen'
 
   const selectedWithdrawFloor = fundModal?.card_program
     ? (programs.find(p => p.id === fundModal.card_program)?.nonWithdrawableUsd ?? 0)
@@ -507,7 +630,22 @@ export default function BitnobCardsPage() {
                   </div>
                   <div className="pt-2 border-t border-zinc-100" />
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>{t('cards.occupation')}</Label><Input value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required /></div>
+                    <div className="space-y-1">
+                      <Label>{t('cards.occupation')}</Label>
+                      {occupations.length > 0 ? (
+                        <select
+                          className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          value={issueForm.occupation}
+                          onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))}
+                          required
+                        >
+                          <option value="">—</option>
+                          {occupations.map(code => <option key={code} value={code}>{code}</option>)}
+                        </select>
+                      ) : (
+                        <Input value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required />
+                      )}
+                    </div>
                     <div className="space-y-1">
                       <Label>{t('cards.employmentStatus')}</Label>
                       <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.employmentStatus} onChange={e => setIssueForm(f => ({ ...f, employmentStatus: e.target.value }))}>
@@ -699,6 +837,17 @@ export default function BitnobCardsPage() {
                 {detailsDecrypted && (
                   <p className="text-xs text-emerald-600">{t('bitnobCards.decryptedNotice')}</p>
                 )}
+                {depositAddresses.length > 0 && (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-3 space-y-2">
+                    <p className="text-xs text-zinc-600">{t('bitnobCards.depositAddressHint')}</p>
+                    {depositAddresses.map(d => (
+                      <div key={d.network + d.address} className="text-xs">
+                        <span className="text-zinc-500 uppercase">{d.network}</span>
+                        <p className="font-mono break-all text-zinc-800">{d.address}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex gap-2 pt-2">
                   {!secureViewOnly && (
                     <Button size="sm" variant={showSensitive ? 'destructive' : 'default'} onClick={() => setShowSensitive(v => !v)}>
@@ -712,6 +861,67 @@ export default function BitnobCardsPage() {
             {!detailsLoading && !secureDetails && !detailsError && (
               <Button type="button" variant="outline" onClick={() => { setDetailsModal(null) }}>{t('common.cancel')}</Button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Terminate Modal */}
+      {terminateModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <h2 className="font-semibold mb-1">{t('bitnobCards.terminate')}</h2>
+            <p className="text-sm text-zinc-500 mb-4 font-mono">{terminateModal.masked_pan} — ${terminateModal.display_amount} {terminateModal.balance_currency}</p>
+            <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-xs px-3 py-2 mb-4">
+              {t('bitnobCards.terminateWarning')}
+            </div>
+            {terminateError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{terminateError}</div>}
+            <form onSubmit={submitTerminate} className="space-y-3">
+              <div className="space-y-1">
+                <Label>{t('bitnobCards.terminateReason')}</Label>
+                <Input value={terminateReason} onChange={e => setTerminateReason(e.target.value)} placeholder="provider outage" />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button type="submit" variant="destructive" disabled={terminating}>{terminating ? '...' : t('bitnobCards.terminate')}</Button>
+                <Button type="button" variant="outline" onClick={() => { setTerminateModal(null); setTerminateError('') }}>{t('common.cancel')}</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Spend Limits Modal */}
+      {limitsModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+            <h2 className="font-semibold mb-1">{t('bitnobCards.spendLimits')}</h2>
+            <p className="text-sm text-zinc-500 mb-4 font-mono">{limitsModal.masked_pan}</p>
+            <p className="text-xs text-zinc-400 mb-4">{t('bitnobCards.spendLimitsHint')}</p>
+            {limitsError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{limitsError}</div>}
+            <form onSubmit={submitLimits} className="space-y-3">
+              {([
+                ['daily_limit', t('bitnobCards.limitDaily')],
+                ['weekly_limit', t('bitnobCards.limitWeekly')],
+                ['monthly_limit', t('bitnobCards.limitMonthly')],
+                ['yearly_limit', t('bitnobCards.limitYearly')],
+                ['all_time_limit', t('bitnobCards.limitAllTime')],
+                ['transaction_limit', t('bitnobCards.limitTransaction')],
+              ] as [string, string][]).map(([key, label]) => (
+                <div className="space-y-1" key={key}>
+                  <Label>{label}</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={limitForm[key] ?? ''}
+                    onChange={e => setLimitForm(f => ({ ...f, [key]: e.target.value }))}
+                  />
+                </div>
+              ))}
+              <div className="flex gap-2 pt-2">
+                <Button type="submit" disabled={savingLimits}>{savingLimits ? '...' : t('common.confirm')}</Button>
+                <Button type="button" variant="outline" onClick={() => { setLimitsModal(null); setLimitsError('') }}>{t('common.cancel')}</Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -750,21 +960,47 @@ export default function BitnobCardsPage() {
                             <td className="px-4 py-3 text-zinc-600 text-xs">{card.name}</td>
                             <td className="px-4 py-3 font-medium text-xs">${card.display_amount} {card.balance_currency}</td>
                             <td className="px-4 py-3">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${card.status === 'active' ? 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border-green-100' : 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border-red-100'}`}>
-                                {card.status}
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyle(card.status)}`}>
+                                {card.status.replace(/_/g, ' ')}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-zinc-400 text-xs">{card.owner_name || <span className="text-zinc-300">{t('cards.noOwner')}</span>}</td>
                             <td className="px-4 py-3">
-                              <div className="flex gap-1">
-                                {card.available_actions.includes('FUND') && (
+                              <div className="flex flex-wrap gap-1">
+                                {card.available_actions?.includes('FUND') && (
                                   <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>
                                 )}
                                 <Button size="sm" variant="outline" onClick={() => viewTx(card)}>{t('cards.viewTx')}</Button>
                                 <Button size="sm" variant="outline" onClick={() => viewDetails(card)}>{t('bitnobCards.cardDetails')}</Button>
-                                {(card.available_actions.includes('FREEZE') || card.available_actions.includes('UNFREEZE') || card.status === 'frozen') && (
+                                {isLive(card) && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setLimitsModal(card)
+                                      setLimitForm({})
+                                      setLimitsError('')
+                                    }}
+                                  >
+                                    {t('bitnobCards.spendLimits')}
+                                  </Button>
+                                )}
+                                {card.available_actions?.includes('FREEZE') || card.available_actions?.includes('UNFREEZE') || card.status === 'frozen' ? (
                                   <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
                                     {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
+                                  </Button>
+                                ) : null}
+                                {isLive(card) && (
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => {
+                                      setTerminateModal(card)
+                                      setTerminateReason('')
+                                      setTerminateError('')
+                                    }}
+                                  >
+                                    {t('bitnobCards.terminate')}
                                   </Button>
                                 )}
                               </div>
@@ -789,16 +1025,22 @@ export default function BitnobCardsPage() {
                             </p>
                             <p className="text-sm font-medium mt-0.5">{card.name}</p>
                           </div>
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${card.status === 'active' ? 'bg-green-50 text-green-700 border-green-100' : 'bg-red-50 text-red-700 border-red-100'}`}>{card.status}</span>
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyle(card.status)}`}>{card.status.replace(/_/g, ' ')}</span>
                         </div>
                         <p className="text-lg font-bold mb-2">${card.display_amount} <span className="text-zinc-400 text-xs font-normal">{card.balance_currency}</span></p>
                         <p className="text-xs text-zinc-500 mb-3">{t('cards.owner')}: <span className="text-zinc-700">{card.owner_name || t('cards.noOwner')}</span></p>
                         <div className="flex flex-wrap gap-1">
-                          {card.available_actions.includes('FUND') && <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>}
+                          {card.available_actions?.includes('FUND') && <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>}
                           <Button size="sm" variant="outline" onClick={() => viewTx(card)}>{t('cards.viewTx')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => viewDetails(card)}>{t('bitnobCards.cardDetails')}</Button>
-                          {(card.available_actions.includes('FREEZE') || card.status === 'frozen') && (
+                          <Button size="sm" variant="outline" onClick={() => viewDetails(card)}>{t('bitnobCards.cardDetails')}</Button>
+                          {isLive(card) && (
+                            <Button size="sm" variant="outline" onClick={() => { setLimitsModal(card); setLimitForm({}); setLimitsError('') }}>{t('bitnobCards.spendLimits')}</Button>
+                          )}
+                          {(card.available_actions?.includes('FREEZE') || card.status === 'frozen') && (
                             <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>{card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}</Button>
+                          )}
+                          {isLive(card) && (
+                            <Button size="sm" variant="destructive" onClick={() => { setTerminateModal(card); setTerminateReason(''); setTerminateError('') }}>{t('bitnobCards.terminate')}</Button>
                           )}
                         </div>
                       </div>
