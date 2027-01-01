@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { THEME_STORAGE_KEY } from '@/lib/theme'
 
 type Theme = 'light' | 'dark'
 
@@ -11,7 +12,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue>({ theme: 'light', toggleTheme: () => {} })
 
-const STORAGE_KEY = 'card-admin-theme'
+const STORAGE_KEY = THEME_STORAGE_KEY
 
 function resolveInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light'
@@ -24,11 +25,6 @@ function applyTheme(theme: Theme) {
   const root = document.documentElement
   root.classList.toggle('dark', theme === 'dark')
   root.style.colorScheme = theme
-}
-
-// 在 React 挂载前由内联脚本执行，避免浅/深色闪烁（见 [locale]/layout.tsx）。
-export function themeInitScript() {
-  return `(function(){try{var t=localStorage.getItem('${STORAGE_KEY}');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}var r=document.documentElement;r.classList.toggle('dark',t==='dark');r.style.colorScheme=t;}catch(e){}})();`
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
