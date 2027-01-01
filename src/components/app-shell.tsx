@@ -107,12 +107,12 @@ export default function AppShell({ role, username, locale, children }: AppShellP
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+      <div className="flex h-14 items-center gap-2.5 border-b border-border px-4 pr-12 lg:pr-4">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
           <CreditCard className="h-4 w-4" />
         </span>
-        <span className="text-sm font-semibold tracking-tight text-foreground">
-          SM ONE <span className="text-primary">CARD MANAGER</span>
+        <span className="min-w-0 truncate text-sm font-semibold tracking-tight text-foreground">
+          SM ONE <span className="hidden text-primary lg:inline">CARD MANAGER</span>
         </span>
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
@@ -166,6 +166,14 @@ export default function AppShell({ role, username, locale, children }: AppShellP
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-64 border-r border-border bg-card shadow-xl">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label={t('common.closeMenu')}
+              className="absolute right-3 top-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <X className="h-5 w-5" />
+            </button>
             {sidebarContent}
           </aside>
         </div>
@@ -198,18 +206,6 @@ export default function AppShell({ role, username, locale, children }: AppShellP
         <main className="mx-auto w-full max-w-[1400px] px-4 py-6">{children}</main>
         <Footer />
       </div>
-
-      {/* 移动端抽屉的关闭按钮（覆盖层上方） */}
-      {mobileOpen && (
-        <button
-          type="button"
-          onClick={() => setMobileOpen(false)}
-          aria-label={t('common.closeMenu')}
-          className="fixed left-72 top-4 z-50 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-card text-muted-foreground shadow-md lg:hidden"
-        >
-          <X className="h-5 w-5" />
-        </button>
-      )}
     </div>
   )
 }

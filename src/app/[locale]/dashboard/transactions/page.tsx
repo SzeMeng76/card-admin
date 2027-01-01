@@ -4,7 +4,15 @@ import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import DataTable from '@/components/data-table'
+import Modal from '@/components/modal'
+import PageHeader from '@/components/page-header'
 import { money } from '@/lib/currency'
+
+const selectClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:w-auto'
+const selectFullClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
 
 interface Transaction {
   id: number
@@ -168,13 +176,15 @@ export default function TransactionsPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">{t('transactions.title')}</h1>
-        <div className="flex gap-2">
-          <Button onClick={() => setShowAdd(true)} className="flex-1 sm:flex-none">{t('transactions.addRecord')}</Button>
-          <Button variant="outline" onClick={exportCsv} className="flex-1 sm:flex-none">{t('common.export')}</Button>
-        </div>
-      </div>
+      <PageHeader
+        title={t('transactions.title')}
+        actions={
+          <>
+            <Button onClick={() => setShowAdd(true)} className="flex-1 sm:flex-none">{t('transactions.addRecord')}</Button>
+            <Button variant="outline" onClick={exportCsv} className="flex-1 sm:flex-none">{t('common.export')}</Button>
+          </>
+        }
+      />
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center flex-wrap">
         <Input
@@ -184,7 +194,7 @@ export default function TransactionsPage() {
           className="w-full sm:max-w-xs"
         />
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterUserId}
           onChange={e => {
             setFilterUserId(e.target.value)
@@ -197,7 +207,7 @@ export default function TransactionsPage() {
           ))}
         </select>
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterCardId}
           onChange={e => setFilterCardId(e.target.value)}
         >
@@ -207,7 +217,7 @@ export default function TransactionsPage() {
           ))}
         </select>
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterType}
           onChange={e => setFilterType(e.target.value)}
         >
@@ -219,165 +229,179 @@ export default function TransactionsPage() {
       </div>
 
       {/* Add Transaction Modal */}
-      {showAdd && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-4">{t('transactions.addRecord')}</h2>
-            <form onSubmit={addTransaction} className="space-y-3">
-              <div className="space-y-1">
-                <Label>{t('cards.cardNumber')}</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
-                  value={form.cardId}
-                  onChange={e => setForm(f => ({ ...f, cardId: e.target.value }))}
-                  required
-                >
-                  <option value="">— {t('cards.cardNumber')} —</option>
-                  {cards.map(c => (
-                    <option key={c.id} value={c.id}>{c.card_number}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label>{t('transactions.type')}</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
-                  value={form.type}
-                  onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
-                >
-                  <option value="manual">{t('transactions.manual')}</option>
-                  <option value="topup">{t('transactions.topup')}</option>
-                  <option value="deduct">{t('transactions.deduct')}</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label>{t('transactions.amount')}</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.amount}
-                  onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>{t('common.note')}</Label>
-                <Input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label>交易时间（可选）</Label>
-                <Input type="datetime-local" value={form.createdAt} onChange={e => setForm(f => ({ ...f, createdAt: e.target.value }))} />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.save')}</Button>
-                <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+      <Modal open={showAdd} onOpenChange={setShowAdd} title={t('transactions.addRecord')}>
+        <form onSubmit={addTransaction} className="space-y-3">
+          <div className="space-y-1">
+            <Label>{t('cards.cardNumber')}</Label>
+            <select
+              className={selectFullClass}
+              value={form.cardId}
+              onChange={e => setForm(f => ({ ...f, cardId: e.target.value }))}
+              required
+            >
+              <option value="">— {t('cards.cardNumber')} —</option>
+              {cards.map(c => (
+                <option key={c.id} value={c.id}>{c.card_number}</option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+          <div className="space-y-1">
+            <Label>{t('transactions.type')}</Label>
+            <select
+              className={selectFullClass}
+              value={form.type}
+              onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
+            >
+              <option value="manual">{t('transactions.manual')}</option>
+              <option value="topup">{t('transactions.topup')}</option>
+              <option value="deduct">{t('transactions.deduct')}</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label>{t('transactions.amount')}</Label>
+            <Input
+              type="number"
+              step="0.01"
+              value={form.amount}
+              onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
+              required
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>{t('common.note')}</Label>
+            <Input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label>交易时间（可选）</Label>
+            <Input type="datetime-local" value={form.createdAt} onChange={e => setForm(f => ({ ...f, createdAt: e.target.value }))} />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.save')}</Button>
+            <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>{t('common.cancel')}</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Edit Transaction Modal */}
-      {editModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-4">{t('common.edit')} — <span className="font-mono text-xs">{editModal.card_number}</span></h2>
-            <form onSubmit={saveEdit} className="space-y-3">
-              <div className="space-y-1">
-                <Label>{t('transactions.type')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={editForm.type} onChange={e => setEditForm(f => ({ ...f, type: e.target.value }))}>
-                  <option value="manual">{t('transactions.manual')}</option>
-                  <option value="topup">{t('transactions.topup')}</option>
-                  <option value="deduct">{t('transactions.deduct')}</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label>{t('transactions.amount')}</Label>
-                <Input type="number" min="0.01" step="0.01" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} required />
-              </div>
-              <div className="space-y-1">
-                <Label>{t('common.note')}</Label>
-                <Input value={editForm.note} onChange={e => setEditForm(f => ({ ...f, note: e.target.value }))} />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.save')}</Button>
-                <Button type="button" variant="outline" onClick={() => setEditModal(null)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+      <Modal
+        open={editModal !== null}
+        onOpenChange={(open) => { if (!open) setEditModal(null) }}
+        title={<>{t('common.edit')} — <span className="font-mono text-xs">{editModal?.card_number}</span></>}
+      >
+        <form onSubmit={saveEdit} className="space-y-3">
+          <div className="space-y-1">
+            <Label>{t('transactions.type')}</Label>
+            <select className={selectFullClass} value={editForm.type} onChange={e => setEditForm(f => ({ ...f, type: e.target.value }))}>
+              <option value="manual">{t('transactions.manual')}</option>
+              <option value="topup">{t('transactions.topup')}</option>
+              <option value="deduct">{t('transactions.deduct')}</option>
+            </select>
           </div>
-        </div>
-      )}
+          <div className="space-y-1">
+            <Label>{t('transactions.amount')}</Label>
+            <Input type="number" min="0.01" step="0.01" value={editForm.amount} onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))} required />
+          </div>
+          <div className="space-y-1">
+            <Label>{t('common.note')}</Label>
+            <Input value={editForm.note} onChange={e => setEditForm(f => ({ ...f, note: e.target.value }))} />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.save')}</Button>
+            <Button type="button" variant="outline" onClick={() => setEditModal(null)}>{t('common.cancel')}</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Desktop table */}
-      <div className="hidden sm:block bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-zinc-50 border-b border-zinc-200">
-            <tr>
-              {[t('transactions.cardNumber'), 'Owner', t('transactions.type'), t('transactions.amount'), t('transactions.balanceAfter'), t('common.note'), t('transactions.operator'), t('common.createdAt'), t('common.actions')].map(h => (
-                <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {filtered.map(tx => (
-              <tr key={tx.id} className="hover:bg-zinc-50">
-                <td className="px-4 py-3 font-mono text-xs">{tx.card_number}</td>
-                <td className="px-4 py-3 text-zinc-600 text-xs">
-                  {tx.owner_name || <span className="text-zinc-400">—</span>}
-                  {tx.owner_telegram_id && <span className="ml-1 text-blue-600">(TG: {tx.owner_telegram_id})</span>}
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${typeColors[tx.type] || 'bg-zinc-100 text-zinc-600'}`}>
-                    {typeLabel(tx.type)}
-                  </span>
-                </td>
-                <td className={`px-4 py-3 font-medium ${tx.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
+      <div className="hidden sm:block">
+        <DataTable
+          columns={[
+            { key: 'cardNumber', label: t('transactions.cardNumber'), render: (tx) => <span className="font-mono text-xs">{tx.card_number}</span> },
+            {
+              key: 'owner',
+              label: 'Owner',
+              render: (tx) => (
+                <span className="text-xs text-muted-foreground">
+                  {tx.owner_name || '—'}
+                  {tx.owner_telegram_id && <span className="ml-1 text-sky-600 dark:text-sky-400">(TG: {tx.owner_telegram_id})</span>}
+                </span>
+              ),
+            },
+            {
+              key: 'type',
+              label: t('transactions.type'),
+              render: (tx) => (
+                <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${typeColors[tx.type] || 'bg-muted text-muted-foreground'}`}>
+                  {typeLabel(tx.type)}
+                </span>
+              ),
+            },
+            {
+              key: 'amount',
+              label: t('transactions.amount'),
+              align: 'right',
+              render: (tx) => (
+                <span className={`font-medium ${tx.amount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                   {money(tx.currency, tx.amount, true)}
-                </td>
-                <td className="px-4 py-3">{money(tx.currency, tx.balance_after)}</td>
-                <td className="px-4 py-3 text-zinc-400 text-xs">{tx.note || '—'}</td>
-                <td className="px-4 py-3 text-zinc-500 text-xs">{tx.created_by_name || '—'}</td>
-                <td className="px-4 py-3 text-zinc-400 text-xs">{new Date(tx.created_at.endsWith('Z') ? tx.created_at : tx.created_at + 'Z').toLocaleString()}</td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="outline" onClick={() => openEdit(tx)}>{t('common.edit')}</Button>
-                    <Button size="sm" variant="destructive" onClick={() => deleteTx(tx.id)}>{t('common.delete')}</Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {transactions.length === 0 && <p className="text-center py-12 text-zinc-400 text-sm">—</p>}
+                </span>
+              ),
+            },
+            { key: 'balanceAfter', label: t('transactions.balanceAfter'), align: 'right', render: (tx) => money(tx.currency, tx.balance_after) },
+            { key: 'note', label: t('common.note'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.note || '—'}</span> },
+            { key: 'operator', label: t('transactions.operator'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.created_by_name || '—'}</span> },
+            {
+              key: 'createdAt',
+              label: t('common.createdAt'),
+              render: (tx) => (
+                <span className="whitespace-nowrap text-xs text-muted-foreground">
+                  {new Date(tx.created_at.endsWith('Z') ? tx.created_at : tx.created_at + 'Z').toLocaleString()}
+                </span>
+              ),
+            },
+            {
+              key: 'actions',
+              label: t('common.actions'),
+              render: (tx) => (
+                <div className="flex gap-1">
+                  <Button size="sm" variant="outline" onClick={() => openEdit(tx)}>{t('common.edit')}</Button>
+                  <Button size="sm" variant="destructive" onClick={() => deleteTx(tx.id)}>{t('common.delete')}</Button>
+                </div>
+              ),
+            },
+          ]}
+          rows={filtered}
+          rowKey={(tx) => tx.id}
+          emptyText="—"
+        />
       </div>
 
       {/* Mobile cards */}
       <div className="sm:hidden space-y-3">
         {filtered.length === 0 ? (
-          <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">—</div>
+          <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">—</div>
         ) : (
           filtered.map(tx => (
-            <div key={tx.id} className="bg-white rounded-2xl shadow-md hover:shadow-lg transition-shadow duration-200 p-5">
+            <div key={tx.id} className="bg-card border border-border rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-200 p-5">
               <div className="flex items-start justify-between mb-2">
                 <span className="font-mono text-xs">{tx.card_number}</span>
-                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${typeColors[tx.type] || 'bg-zinc-100 text-zinc-600'}`}>
+                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${typeColors[tx.type] || 'bg-muted text-muted-foreground'}`}>
                   {typeLabel(tx.type)}
                 </span>
               </div>
-              <div className={`text-lg font-medium mb-2 ${tx.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
+              <div className={`text-lg font-medium mb-2 ${tx.amount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                 {money(tx.currency, tx.amount, true)}
               </div>
-              <div className="grid grid-cols-2 gap-y-1 text-xs text-zinc-500 mb-3">
-                <div>{t('transactions.balanceAfter')}: <span className="text-zinc-700">{money(tx.currency, tx.balance_after)}</span></div>
+              <div className="grid grid-cols-2 gap-y-1 text-xs text-muted-foreground mb-3">
+                <div>{t('transactions.balanceAfter')}: <span className="text-foreground">{money(tx.currency, tx.balance_after)}</span></div>
                 <div className="text-right">{new Date(tx.created_at.endsWith('Z') ? tx.created_at : tx.created_at + 'Z').toLocaleDateString()}</div>
                 {tx.owner_name && (
                   <div className="col-span-2">
-                    Owner: <span className="text-zinc-700">{tx.owner_name}</span>
-                    {tx.owner_telegram_id && <span className="ml-1 text-blue-600">(TG: {tx.owner_telegram_id})</span>}
+                    Owner: <span className="text-foreground">{tx.owner_name}</span>
+                    {tx.owner_telegram_id && <span className="ml-1 text-sky-600 dark:text-sky-400">(TG: {tx.owner_telegram_id})</span>}
                   </div>
                 )}
-                {tx.note && <div className="col-span-2">{t('common.note')}: <span className="text-zinc-700">{tx.note}</span></div>}
-                {tx.created_by_name && <div className="col-span-2">{t('transactions.operator')}: <span className="text-zinc-700">{tx.created_by_name}</span></div>}
+                {tx.note && <div className="col-span-2">{t('common.note')}: <span className="text-foreground">{tx.note}</span></div>}
+                {tx.created_by_name && <div className="col-span-2">{t('transactions.operator')}: <span className="text-foreground">{tx.created_by_name}</span></div>}
               </div>
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" variant="outline" onClick={() => openEdit(tx)}>{t('common.edit')}</Button>

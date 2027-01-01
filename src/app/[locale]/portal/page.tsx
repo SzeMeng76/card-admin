@@ -30,7 +30,7 @@ export default async function PortalPage() {
     { label: t('portal.activeCards'), value: activeCards, icon: CheckCircle2, toneClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
     { label: t('portal.totalBalance'), value: balanceStr, icon: Wallet, toneClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
     { label: t('portal.txCount'), value: allTx.length, icon: TrendingUp, toneClassName: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' },
-    { label: t('portal.todayAmount'), value: `${todayCount} ${t('portal.txUnit')} / ${todayAmtStr}`, icon: Activity, toneClassName: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400' },
+    { label: t('portal.todayAmount'), value: `${todayCount} ${t('portal.txUnit')}`, sub: todayAmtStr, icon: Activity, toneClassName: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400' },
   ]
 
   return (
@@ -40,7 +40,7 @@ export default async function PortalPage() {
       {/* Stats */}
       <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         {stats.map((s) => (
-          <StatCard key={s.label} label={s.label} icon={s.icon} toneClassName={s.toneClassName} value={s.value} />
+          <StatCard key={s.label} label={s.label} icon={s.icon} toneClassName={s.toneClassName} value={s.value} sub={'sub' in s ? s.sub : undefined} />
         ))}
       </div>
 

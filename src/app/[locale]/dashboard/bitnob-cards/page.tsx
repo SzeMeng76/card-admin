@@ -5,116 +5,24 @@ import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { compressImageToBase64 } from '@/lib/image'
+import DataTable from '@/components/data-table'
+import Modal from '@/components/modal'
+import PageHeader from '@/components/page-header'
+import {
+  ISSUE_FORM_DEFAULT,
+  ID_TYPES_NO_IMAGE,
+  PROGRAM_FALLBACK,
+  type BitnobCard,
+  type CardProgramSpec,
+  type CardSecureDetails,
+  type CardTx,
+  type CustomerOption,
+  type SecureDetailsResponse,
+  type User,
+} from './types'
 
-interface BitnobCard {
-  id: string
-  name: string
-  masked_pan: string
-  status: string
-  created_status: string
-  display_amount: number
-  balance_currency: string
-  card_brand: string
-  available_actions: string[]
-  owner_id: number | null
-  owner_name: string | null
-  failure_reason?: string
-  created_at: string
-  card_program?: string
-  billing_address?: {
-    line1?: string
-    line2?: string
-    city?: string
-    state?: string
-    postal_code?: string
-    country?: string
-  }
-}
-
-interface CardProgramSpec {
-  id: string
-  label: string
-  minOpeningUsd: number
-  maxOpeningUsd: number
-  nonWithdrawableUsd: number
-  requiresEncryptionKey: boolean
-  usesSecureView: boolean
-  individualOnly: boolean
-  requiresApprovedCustomerId: boolean
-  requiresIdFrontImage: boolean
-  supportsOffline: boolean
-}
-
-interface CardSecureDetails {
-  card_id: string
-  card_number: string
-  cvv: string
-  expiry_month: string
-  expiry_year: string
-  name: string
-  secure_view_url?: string
-  secure_view_expires_at?: string
-  balance_amount?: number
-  balance_currency?: string
-}
-
-interface SecureDetailsResponse {
-  details: CardSecureDetails
-  decrypted: boolean
-  secureViewOnly: boolean
-}
-
-interface CardTx {
-  id: string
-  type: string
-  status: string
-  display_amount: number
-  currency: string
-  description: string
-  created_at: string
-}
-
-interface User {
-  id: number
-  username: string
-}
-
-interface CustomerOption {
-  id: string
-  first_name: string
-  last_name: string
-  email: string
-  kyc_status: string
-  customer_type: string
-}
-
-const ISSUE_FORM_DEFAULT = {
-  ownerId: '', name: '', amount: '', customerType: 'individual', cardProgram: 'prepaid',
-  customerMode: 'new' as 'new' | 'existing', existingCustomerId: '',
-  firstName: '', lastName: '', email: '', phoneNumber: '', dialCode: '',
-  dateOfBirth: '', idType: 'passport', idNumber: '',
-  line1: '', city: '', state: '', postalCode: '', country: '',
-  contactlessPayment: true,
-  occupation: '', employmentStatus: 'employed', accountPurpose: '',
-  annualSalary: '', expectedMonthlyVolume: '', placeOfBirth: '',
-  idFrontImage: '',
-}
-
-const ID_TYPES_NO_IMAGE = new Set(['bvn', 'nin'])
-
-const PROGRAM_FALLBACK: CardProgramSpec = {
-  id: 'prepaid',
-  label: 'Prepaid',
-  minOpeningUsd: 2,
-  maxOpeningUsd: 2500,
-  nonWithdrawableUsd: 0,
-  requiresEncryptionKey: false,
-  usesSecureView: false,
-  individualOnly: false,
-  requiresApprovedCustomerId: false,
-  requiresIdFrontImage: false,
-  supportsOffline: true,
-}
+const selectFullClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
 
 export default function BitnobCardsPage() {
   const t = useTranslations()
@@ -524,19 +432,19 @@ export default function BitnobCardsPage() {
   function statusStyle(status: string) {
     switch (status) {
       case 'active':
-        return 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border-green-100'
+        return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
       case 'frozen':
-        return 'bg-gradient-to-br from-blue-50 to-sky-50 text-blue-700 border-blue-100'
+        return 'bg-sky-500/10 text-sky-600 border-sky-500/20 dark:text-sky-400'
       case 'pending':
       case 'pending_termination':
-        return 'bg-amber-50 text-amber-700 border-amber-100'
+        return 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
       case 'blocked':
-        return 'bg-orange-50 text-orange-700 border-orange-100'
+        return 'bg-orange-500/10 text-orange-600 border-orange-500/20 dark:text-orange-400'
       case 'terminated':
       case 'failed':
-        return 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border-red-100'
+        return 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
       default:
-        return 'bg-zinc-50 text-zinc-600 border-zinc-200'
+        return 'bg-muted text-muted-foreground border-border'
     }
   }
 
@@ -548,34 +456,31 @@ export default function BitnobCardsPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">{t('bitnobCards.title')}</h1>
-        <Button onClick={() => setShowIssue(true)} className="w-full sm:w-auto">{t('cards.issueViaBitnob')}</Button>
-      </div>
+      <PageHeader
+        title={t('bitnobCards.title')}
+        actions={<Button onClick={() => setShowIssue(true)} className="w-full sm:w-auto">{t('cards.issueViaBitnob')}</Button>}
+      />
 
-      {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{error}</div>}
+      {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{error}</div>}
 
       {/* Issue Card Modal */}
-      {showIssue && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-4">{t('cards.issueViaBitnob')}</h2>
+      <Modal open={showIssue} onOpenChange={(open) => { setShowIssue(open); if (!open) setIssueError('') }} title={t('cards.issueViaBitnob')} className="max-w-lg">
             <form onSubmit={issueCard} className="space-y-3">
-              {issueError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{issueError}</div>}
+              {issueError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{issueError}</div>}
               <div className="space-y-1">
                 <Label>{t('cards.owner')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.ownerId} onChange={e => setIssueForm(f => ({ ...f, ownerId: e.target.value }))}>
+                <select className={selectFullClass} value={issueForm.ownerId} onChange={e => setIssueForm(f => ({ ...f, ownerId: e.target.value }))}>
                   <option value="">{t('cards.noOwner')}</option>
                   {users.filter((u: any) => u.role !== 'admin').map((u: any) => <option key={u.id} value={u.id}>{u.username}</option>)}
                 </select>
               </div>
               <div className="space-y-1">
                 <Label>{t('cards.cardProgram')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.cardProgram} onChange={e => setIssueForm(f => ({ ...f, cardProgram: e.target.value }))}>
+                <select className={selectFullClass} value={issueForm.cardProgram} onChange={e => setIssueForm(f => ({ ...f, cardProgram: e.target.value }))}>
                   {programs.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
                 {selectedProgram.id !== 'prepaid' && (
-                  <p className="text-xs text-zinc-400">{t('bitnobCards.platinumHint')}</p>
+                  <p className="text-xs text-muted-foreground">{t('bitnobCards.platinumHint')}</p>
                 )}
               </div>
               <div className="space-y-1">
@@ -585,11 +490,11 @@ export default function BitnobCardsPage() {
               <div className="space-y-1">
                 <Label>{t('cards.fundingAmount')}</Label>
                 <Input type="number" min={selectedProgram.minOpeningUsd} max={selectedProgram.maxOpeningUsd} step="0.01" value={issueForm.amount} onChange={e => setIssueForm(f => ({ ...f, amount: e.target.value }))} required />
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-muted-foreground">
                   {t('cards.fundingAmountHintDynamic', { min: selectedProgram.minOpeningUsd, max: selectedProgram.maxOpeningUsd.toLocaleString() })}
                 </p>
                 {selectedProgram.nonWithdrawableUsd > 0 && (
-                  <p className="text-xs text-amber-600">{t('bitnobCards.preloadedBalanceHint', { amount: selectedProgram.nonWithdrawableUsd })}</p>
+                  <p className="text-xs text-amber-600 dark:text-amber-400">{t('bitnobCards.preloadedBalanceHint', { amount: selectedProgram.nonWithdrawableUsd })}</p>
                 )}
               </div>
               <div className="flex items-center gap-2 py-2">
@@ -598,11 +503,11 @@ export default function BitnobCardsPage() {
                   id="contactlessPayment"
                   checked={issueForm.contactlessPayment}
                   onChange={e => setIssueForm(f => ({ ...f, contactlessPayment: e.target.checked }))}
-                  className="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
                 />
                 <Label htmlFor="contactlessPayment" className="cursor-pointer font-normal">{t('cards.contactlessPayment')}</Label>
               </div>
-              <div className="pt-2 border-t border-zinc-100" />
+              <div className="pt-2 border-t border-border" />
               {!selectedProgram.requiresApprovedCustomerId && (
                 <div className="flex gap-2">
                   <Button type="button" size="sm" variant={issueForm.customerMode === 'new' ? 'default' : 'outline'} onClick={() => setIssueForm(f => ({ ...f, customerMode: 'new' }))}>{t('bitnobCards.newCustomer')}</Button>
@@ -610,14 +515,14 @@ export default function BitnobCardsPage() {
                 </div>
               )}
               {selectedProgram.requiresApprovedCustomerId && (
-                <div className="rounded-lg bg-violet-50 border border-violet-100 text-violet-700 text-xs px-3 py-2">
+                <div className="rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs px-3 py-2">
                   {t('bitnobCards.existingCustomerRequired', { program: selectedProgram.label })}
                 </div>
               )}
               {usingExistingCustomer ? (
                 <div className="space-y-1">
                   <Label>{t('bitnobCards.kycApprovedCustomer')}</Label>
-                  <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-mono" value={issueForm.existingCustomerId} onChange={e => setIssueForm(f => ({ ...f, existingCustomerId: e.target.value }))} required>
+                  <select className={`${selectFullClass} font-mono`} value={issueForm.existingCustomerId} onChange={e => setIssueForm(f => ({ ...f, existingCustomerId: e.target.value }))} required>
                     <option value="">—</option>
                     {eligibleCustomers.map(c => (
                       <option key={c.id} value={c.id}>
@@ -626,7 +531,7 @@ export default function BitnobCardsPage() {
                     ))}
                   </select>
                   {eligibleCustomers.length === 0 && (
-                    <p className="text-xs text-amber-600">{t('bitnobCards.noEligibleCustomers')}</p>
+                    <p className="text-xs text-amber-600 dark:text-amber-400">{t('bitnobCards.noEligibleCustomers')}</p>
                   )}
                 </div>
               ) : (
@@ -634,14 +539,14 @@ export default function BitnobCardsPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <Label>{t('cards.customerType')}</Label>
-                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.customerType} onChange={e => setIssueForm(f => ({ ...f, customerType: e.target.value }))}>
+                      <select className={selectFullClass} value={issueForm.customerType} onChange={e => setIssueForm(f => ({ ...f, customerType: e.target.value }))}>
                         <option value="individual">{t('cards.individual')}</option>
                         <option value="business">{t('cards.business')}</option>
                       </select>
                     </div>
                     <div className="space-y-1">
                       <Label>{t('cards.idType')}</Label>
-                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.idType} onChange={e => setIssueForm(f => ({ ...f, idType: e.target.value }))}>
+                      <select className={selectFullClass} value={issueForm.idType} onChange={e => setIssueForm(f => ({ ...f, idType: e.target.value }))}>
                         <option value="passport">{t('cards.passport')}</option>
                         <option value="national_id">{t('cards.nationalId')}</option>
                         <option value="drivers_license">{t('cards.driversLicense')}</option>
@@ -666,9 +571,9 @@ export default function BitnobCardsPage() {
                       onBlur={lookupCustomer}
                       required
                     />
-                    {lookupLoading && <p className="text-xs text-zinc-400">{t('common.loading')}</p>}
+                    {lookupLoading && <p className="text-xs text-muted-foreground">{t('common.loading')}</p>}
                     {lookupResult && (
-                      <div className="rounded-lg bg-sky-50 border border-sky-100 text-sky-800 text-xs px-3 py-2 space-y-1">
+                      <div className="rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-xs px-3 py-2 space-y-1">
                         <p>
                           {t('bitnobCards.customerFound', {
                             name: `${lookupResult.first_name} ${lookupResult.last_name}`.trim(),
@@ -700,7 +605,7 @@ export default function BitnobCardsPage() {
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
-                        className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm file:mr-2 file:rounded file:border-0 file:bg-zinc-100 file:px-2 file:py-1"
+                        className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-foreground"
                         onChange={async e => {
                           const file = e.target.files?.[0]
                           if (!file) return
@@ -714,7 +619,7 @@ export default function BitnobCardsPage() {
                         }}
                         required
                       />
-                      {compressingImage && <p className="text-xs text-zinc-400">{t('cards.compressingImage')}</p>}
+                      {compressingImage && <p className="text-xs text-muted-foreground">{t('cards.compressingImage')}</p>}
                     </div>
                   )}
                   <div className="space-y-1"><Label>{t('cards.addressLine1')}</Label><Input value={issueForm.line1} onChange={e => setIssueForm(f => ({ ...f, line1: e.target.value }))} required /></div>
@@ -726,13 +631,13 @@ export default function BitnobCardsPage() {
                     <div className="space-y-1"><Label>{t('cards.postalCode')}</Label><Input value={issueForm.postalCode} onChange={e => setIssueForm(f => ({ ...f, postalCode: e.target.value }))} required /></div>
                     <div className="space-y-1"><Label>{t('cards.country')}</Label><Input placeholder="MYS" maxLength={3} value={issueForm.country} onChange={e => setIssueForm(f => ({ ...f, country: e.target.value.toUpperCase() }))} required /></div>
                   </div>
-                  <div className="pt-2 border-t border-zinc-100" />
+                  <div className="pt-2 border-t border-border" />
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <Label>{t('cards.occupation')}</Label>
                       {occupations.length > 0 ? (
                         <select
-                          className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          className={selectFullClass}
                           value={issueForm.occupation}
                           onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))}
                           required
@@ -747,13 +652,13 @@ export default function BitnobCardsPage() {
                       ) : (
                         <>
                           <Input placeholder="e.g. 15-1132" value={issueForm.occupation} onChange={e => setIssueForm(f => ({ ...f, occupation: e.target.value }))} required />
-                          <p className="text-xs text-amber-600">{t('cards.occupationCodeHint')}</p>
+                          <p className="text-xs text-amber-600 dark:text-amber-400">{t('cards.occupationCodeHint')}</p>
                         </>
                       )}
                     </div>
                     <div className="space-y-1">
                       <Label>{t('cards.employmentStatus')}</Label>
-                      <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={issueForm.employmentStatus} onChange={e => setIssueForm(f => ({ ...f, employmentStatus: e.target.value }))}>
+                      <select className={selectFullClass} value={issueForm.employmentStatus} onChange={e => setIssueForm(f => ({ ...f, employmentStatus: e.target.value }))}>
                         <option value="employed">{t('cards.employed')}</option>
                         <option value="self_employed">{t('cards.selfEmployed')}</option>
                         <option value="unemployed">{t('cards.unemployed')}</option>
@@ -770,32 +675,32 @@ export default function BitnobCardsPage() {
                   <div className="space-y-1"><Label>{t('cards.placeOfBirth')}</Label><Input value={issueForm.placeOfBirth} onChange={e => setIssueForm(f => ({ ...f, placeOfBirth: e.target.value }))} /></div>
                 </>
               )}
-              <div className="flex gap-2 pt-2">
-                <Button type="submit" disabled={issuing || compressingImage}>{issuing ? t('cards.issuing') : t('cards.issueCard')}</Button>
-                <Button type="button" variant="outline" onClick={() => { setShowIssue(false); setIssueError('') }}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" disabled={issuing || compressingImage}>{issuing ? t('cards.issuing') : t('cards.issueCard')}</Button>
+            <Button type="button" variant="outline" onClick={() => { setShowIssue(false); setIssueError('') }}>{t('common.cancel')}</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Fund Modal */}
       {fundModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h2 className="font-semibold mb-1">{fundModal.name}</h2>
-            <p className="text-sm text-zinc-500 mb-4 font-mono">{fundModal.masked_pan} — ${fundModal.display_amount} {fundModal.balance_currency}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) { setFundModal(null); setFundAmount(''); setFundError('') } }}
+          title={fundModal.name}
+          description={`${fundModal.masked_pan} — $${fundModal.display_amount} ${fundModal.balance_currency}`}
+        >
             <div className="flex gap-2 mb-4">
               <Button size="sm" variant={fundAction === 'fund' ? 'default' : 'outline'} onClick={() => setFundAction('fund')}>{t('cards.topup')}</Button>
               <Button size="sm" variant={fundAction === 'withdraw' ? 'destructive' : 'outline'} onClick={() => setFundAction('withdraw')}>{t('cards.deduct')}</Button>
             </div>
             {fundModal.card_program && fundModal.card_program !== 'prepaid' && (
-              <p className="text-xs text-zinc-500 mb-3">
+              <p className="text-xs text-muted-foreground mb-3">
                 {programLabel(fundModal.card_program)}
                 {fundAction === 'withdraw' && selectedWithdrawFloor > 0 && ` — ${t('bitnobCards.withdrawFloorHint', { amount: selectedWithdrawFloor })}`}
               </p>
             )}
-            {fundError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{fundError}</div>}
+            {fundError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400 mb-3">{fundError}</div>}
             <form onSubmit={submitFund} className="space-y-3">
               <div className="space-y-1">
                 <Label>{t('cards.amount')} (USD)</Label>
@@ -809,74 +714,70 @@ export default function BitnobCardsPage() {
                   required
                 />
               </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit" disabled={funding}>{funding ? '...' : t('common.confirm')}</Button>
-                <Button type="button" variant="outline" onClick={() => { setFundModal(null); setFundAmount(''); setFundError('') }}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" disabled={funding}>{funding ? '...' : t('common.confirm')}</Button>
+            <Button type="button" variant="outline" onClick={() => { setFundModal(null); setFundAmount(''); setFundError('') }}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </form>
+        </Modal>
       )}
 
       {/* Transactions Modal */}
       {txModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-2xl shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-1">{t('cards.viewTx')} — <span className="font-mono text-sm">{txModal.masked_pan}</span></h2>
-            <p className="text-sm text-zinc-500 mb-4">{txModal.name}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setTxModal(null) }}
+          title={<>{t('cards.viewTx')} — <span className="font-mono text-sm">{txModal.masked_pan}</span></>}
+          description={txModal.name}
+          className="max-w-2xl"
+        >
             {txLoading ? (
-              <div className="py-12 text-center text-zinc-400 text-sm">{t('common.loading')}</div>
+              <div className="py-12 text-center text-muted-foreground text-sm">{t('common.loading')}</div>
             ) : txError ? (
-              <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{txError}</div>
+              <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{txError}</div>
             ) : txList.length === 0 ? (
-              <div className="py-12 text-center text-zinc-400 text-sm">{t('wallet.noTransactions')}</div>
+              <div className="py-12 text-center text-muted-foreground text-sm">{t('wallet.noTransactions')}</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-zinc-50 border-b border-zinc-200">
-                    <tr>
-                      {[t('wallet.txType'), t('wallet.txAmount'), t('common.status'), t('common.note'), t('common.createdAt')].map(h => (
-                        <th key={h} className="text-left px-3 py-2 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {txList.map(tx => (
-                      <tr key={tx.id} className="hover:bg-zinc-50">
-                        <td className="px-3 py-2 text-zinc-600 text-xs capitalize">{tx.type}</td>
-                        <td className="px-3 py-2 font-medium text-xs">${tx.display_amount} {tx.currency}</td>
-                        <td className="px-3 py-2">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${tx.status === 'completed' ? 'bg-green-50 text-green-700 border-green-100' : tx.status === 'failed' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>{tx.status}</span>
-                        </td>
-                        <td className="px-3 py-2 text-zinc-400 text-xs">{tx.description || '—'}</td>
-                        <td className="px-3 py-2 text-zinc-400 text-xs whitespace-nowrap">{new Date(tx.created_at).toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                columns={[
+                  { key: 'type', label: t('wallet.txType'), render: (tx) => <span className="text-xs capitalize text-muted-foreground">{tx.type}</span> },
+                  { key: 'amount', label: t('wallet.txAmount'), align: 'right', render: (tx) => <span className="text-xs font-medium">${tx.display_amount} {tx.currency}</span> },
+                  {
+                    key: 'status',
+                    label: t('common.status'),
+                    render: (tx) => (
+                      <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium border ${tx.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400' : tx.status === 'failed' ? 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400' : 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'}`}>{tx.status}</span>
+                    ),
+                  },
+                  { key: 'note', label: t('common.note'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.description || '—'}</span> },
+                  { key: 'createdAt', label: t('common.createdAt'), render: (tx) => <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(tx.created_at).toLocaleString()}</span> },
+                ]}
+                rows={txList}
+                rowKey={(tx) => tx.id}
+              />
             )}
-            <div className="flex gap-2 pt-4">
-              <Button type="button" variant="outline" onClick={() => setTxModal(null)}>{t('common.cancel')}</Button>
-            </div>
+          <div className="flex gap-2 pt-4">
+            <Button type="button" variant="outline" onClick={() => setTxModal(null)}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Card Details Modal */}
       {detailsModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h2 className="font-semibold mb-1">{t('bitnobCards.cardDetails')}</h2>
-            <p className="text-sm text-zinc-500 mb-4">{detailsModal.name}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) { setDetailsModal(null); setShowSensitive(false); setSecureViewOnly(false); setDetailsDecrypted(false) } }}
+          title={t('bitnobCards.cardDetails')}
+          description={detailsModal.name}
+        >
             {detailsLoading ? (
-              <div className="py-8 text-center text-zinc-400 text-sm">{t('common.loading')}</div>
+              <div className="py-8 text-center text-muted-foreground text-sm">{t('common.loading')}</div>
             ) : detailsError ? (
-              <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{detailsError}</div>
+              <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{detailsError}</div>
             ) : secureDetails ? (
               <div className="space-y-3">
                 <div>
-                  <p className="text-xs text-zinc-500 mb-1">{t('cards.cardNumber')}</p>
+                  <p className="text-xs text-muted-foreground mb-1">{t('cards.cardNumber')}</p>
                   <p className="font-mono text-sm tracking-widest">
                     {secureViewOnly
                       ? detailsModal.masked_pan
@@ -887,24 +788,24 @@ export default function BitnobCardsPage() {
                 </div>
                 <div className="flex gap-6">
                   <div>
-                    <p className="text-xs text-zinc-500 mb-1">{t('cards.expiresAt')}</p>
+                    <p className="text-xs text-muted-foreground mb-1">{t('cards.expiresAt')}</p>
                     <p className="font-mono text-sm">
                       {secureViewOnly ? '**/**' : showSensitive && secureDetails.expiry_month ? `${secureDetails.expiry_month}/${secureDetails.expiry_year}` : '**/**'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-zinc-500 mb-1">{t('cards.cvc')}</p>
+                    <p className="text-xs text-muted-foreground mb-1">{t('cards.cvc')}</p>
                     <p className="font-mono text-sm">{!secureViewOnly && showSensitive && secureDetails.cvv ? secureDetails.cvv : '***'}</p>
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs text-zinc-500 mb-1">{t('cards.cardholder')}</p>
+                  <p className="text-xs text-muted-foreground mb-1">{t('cards.cardholder')}</p>
                   <p className="text-sm">{secureDetails.name}</p>
                 </div>
                 {detailsModal.billing_address && (
                   <div>
-                    <p className="text-xs text-zinc-500 mb-1">{t('cards.billingAddress')}</p>
-                    <p className="text-sm text-zinc-700">
+                    <p className="text-xs text-muted-foreground mb-1">{t('cards.billingAddress')}</p>
+                    <p className="text-sm text-foreground">
                       {[
                         detailsModal.billing_address.line1,
                         detailsModal.billing_address.line2,
@@ -917,44 +818,44 @@ export default function BitnobCardsPage() {
                   </div>
                 )}
                 {secureViewOnly && secureDetails.secure_view_url && (
-                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-3 space-y-2">
-                    <p className="text-xs text-zinc-600">{t('bitnobCards.secureViewHint')}</p>
+                  <div className="rounded-lg border border-border bg-muted/50 px-3 py-3 space-y-2">
+                    <p className="text-xs text-muted-foreground">{t('bitnobCards.secureViewHint')}</p>
                     <a
                       href={secureDetails.secure_view_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700"
+                      className="inline-flex items-center rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                     >
                       {t('bitnobCards.openSecureView')}
                     </a>
                     {secureDetails.secure_view_expires_at && (
-                      <p className="text-xs text-zinc-400">
+                      <p className="text-xs text-muted-foreground">
                         {t('bitnobCards.secureViewExpires', { time: new Date(secureDetails.secure_view_expires_at).toLocaleTimeString() })}
                       </p>
                     )}
                   </div>
                 )}
                 {!showSensitive && !secureViewOnly && (
-                  <div className="rounded-lg bg-amber-50 border border-amber-100 text-amber-700 text-xs px-3 py-2">
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs px-3 py-2">
                     {t('bitnobCards.sensitiveWarning')}
                   </div>
                 )}
                 {detailsDecrypted && (
-                  <p className="text-xs text-emerald-600">{t('bitnobCards.decryptedNotice')}</p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('bitnobCards.decryptedNotice')}</p>
                 )}
                 {depositAddresses.length > 0 && (
-                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-3 space-y-2">
-                    <p className="text-xs text-zinc-600">{t('bitnobCards.depositAddressHint')}</p>
+                  <div className="rounded-lg border border-border bg-muted/50 px-3 py-3 space-y-2">
+                    <p className="text-xs text-muted-foreground">{t('bitnobCards.depositAddressHint')}</p>
                     {depositAddresses.map(d => (
                       <div key={d.network + d.address} className="text-xs">
-                        <span className="text-zinc-500 uppercase">{d.network}</span>
-                        <p className="font-mono break-all text-zinc-800">{d.address}</p>
+                        <span className="text-muted-foreground uppercase">{d.network}</span>
+                        <p className="font-mono break-all text-foreground">{d.address}</p>
                       </div>
                     ))}
                   </div>
                 )}
-                <form onSubmit={saveContact} className="rounded-lg border border-zinc-200 px-3 py-3 space-y-2">
-                  <p className="text-xs text-zinc-600">{t('bitnobCards.contactHint')}</p>
+                <form onSubmit={saveContact} className="rounded-lg border border-border bg-card px-3 py-3 space-y-2">
+                  <p className="text-xs text-muted-foreground">{t('bitnobCards.contactHint')}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label className="text-xs">{t('cards.email')}</Label>
@@ -972,8 +873,8 @@ export default function BitnobCardsPage() {
                       />
                     </div>
                   </div>
-                  {contactError && <p className="text-xs text-red-600">{contactError}</p>}
-                  {contactSaved && <p className="text-xs text-emerald-600">{t('bitnobCards.contactSaved')}</p>}
+                  {contactError && <p className="text-xs text-red-600 dark:text-red-400">{contactError}</p>}
+                  {contactSaved && <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('bitnobCards.contactSaved')}</p>}
                   <Button type="submit" size="sm" variant="outline" disabled={contactSaving}>
                     {contactSaving ? '...' : t('bitnobCards.saveContact')}
                   </Button>
@@ -988,45 +889,47 @@ export default function BitnobCardsPage() {
                 </div>
               </div>
             ) : null}
-            {!detailsLoading && !secureDetails && !detailsError && (
-              <Button type="button" variant="outline" onClick={() => { setDetailsModal(null) }}>{t('common.cancel')}</Button>
-            )}
-          </div>
-        </div>
+          {!detailsLoading && !secureDetails && !detailsError && (
+            <Button type="button" variant="outline" onClick={() => { setDetailsModal(null) }}>{t('common.cancel')}</Button>
+          )}
+        </Modal>
       )}
 
       {/* Terminate Modal */}
       {terminateModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h2 className="font-semibold mb-1">{t('bitnobCards.terminate')}</h2>
-            <p className="text-sm text-zinc-500 mb-4 font-mono">{terminateModal.masked_pan} — ${terminateModal.display_amount} {terminateModal.balance_currency}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) { setTerminateModal(null); setTerminateError('') } }}
+          title={t('bitnobCards.terminate')}
+          description={`${terminateModal.masked_pan} — $${terminateModal.display_amount} ${terminateModal.balance_currency}`}
+        >
             <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-xs px-3 py-2 mb-4">
               {t('bitnobCards.terminateWarning')}
             </div>
-            {terminateError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{terminateError}</div>}
+            {terminateError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400 mb-3">{terminateError}</div>}
             <form onSubmit={submitTerminate} className="space-y-3">
               <div className="space-y-1">
                 <Label>{t('bitnobCards.terminateReason')}</Label>
                 <Input value={terminateReason} onChange={e => setTerminateReason(e.target.value)} placeholder="provider outage" />
               </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit" variant="destructive" disabled={terminating}>{terminating ? '...' : t('bitnobCards.terminate')}</Button>
-                <Button type="button" variant="outline" onClick={() => { setTerminateModal(null); setTerminateError('') }}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" variant="destructive" disabled={terminating}>{terminating ? '...' : t('bitnobCards.terminate')}</Button>
+            <Button type="button" variant="outline" onClick={() => { setTerminateModal(null); setTerminateError('') }}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </form>
+        </Modal>
       )}
 
       {/* Spend Limits Modal */}
       {limitsModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-1">{t('bitnobCards.spendLimits')}</h2>
-            <p className="text-sm text-zinc-500 mb-4 font-mono">{limitsModal.masked_pan}</p>
-            <p className="text-xs text-zinc-400 mb-4">{t('bitnobCards.spendLimitsHint')}</p>
-            {limitsError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 mb-3">{limitsError}</div>}
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) { setLimitsModal(null); setLimitsError('') } }}
+          title={t('bitnobCards.spendLimits')}
+          description={limitsModal.masked_pan}
+        >
+            <p className="text-xs text-muted-foreground mb-4">{t('bitnobCards.spendLimitsHint')}</p>
+            {limitsError && <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400 mb-3">{limitsError}</div>}
             <form onSubmit={submitLimits} className="space-y-3">
               {([
                 ['daily_limit', t('bitnobCards.limitDaily')],
@@ -1047,108 +950,96 @@ export default function BitnobCardsPage() {
                   />
                 </div>
               ))}
-              <div className="flex gap-2 pt-2">
-                <Button type="submit" disabled={savingLimits}>{savingLimits ? '...' : t('common.confirm')}</Button>
-                <Button type="button" variant="outline" onClick={() => { setLimitsModal(null); setLimitsError('') }}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" disabled={savingLimits}>{savingLimits ? '...' : t('common.confirm')}</Button>
+            <Button type="button" variant="outline" onClick={() => { setLimitsModal(null); setLimitsError('') }}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </form>
+        </Modal>
       )}
 
       {loading ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('common.loading')}</div>
+        <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('common.loading')}</div>
       ) : (
         <>
           {activeCards.length === 0 && failedCards.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('cards.noResults')}</div>
+            <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('cards.noResults')}</div>
           ) : (
             <>
               {activeCards.length > 0 && (
                 <>
-                  <h2 className="text-sm font-semibold text-zinc-500 mb-3">{t('bitnobCards.activeCards')} ({activeCards.length})</h2>
-                  <div className="hidden sm:block bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto mb-6">
-                    <table className="w-full text-sm">
-                      <thead className="bg-zinc-50 border-b border-zinc-200">
-                        <tr>
-                          {[t('cards.cardNumber'), t('cards.cardholder'), t('cards.balance'), t('common.status'), t('cards.owner'), t('common.actions')].map(h => (
-                            <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {activeCards.map(card => (
-                          <tr key={card.id} className="hover:bg-zinc-50">
-                            <td className="px-4 py-3 font-mono text-xs">
+                  <h2 className="text-sm font-semibold text-muted-foreground mb-3">{t('bitnobCards.activeCards')} ({activeCards.length})</h2>
+                  <div className="hidden sm:block mb-6">
+                    <DataTable
+                      columns={[
+                        {
+                          key: 'cardNumber',
+                          label: t('cards.cardNumber'),
+                          render: (card) => (
+                            <span className="font-mono text-xs">
                               {card.masked_pan || '—'}
                               {card.card_program && card.card_program !== 'prepaid' && (
-                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-100">
+                                <span className="ml-2 inline-flex items-center rounded border border-violet-500/20 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
                                   {programLabel(card.card_program)}
                                 </span>
                               )}
-                            </td>
-                            <td className="px-4 py-3 text-zinc-600 text-xs">{card.name}</td>
-                            <td className="px-4 py-3 font-medium text-xs">${card.display_amount} {card.balance_currency}</td>
-                            <td className="px-4 py-3">
-                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyle(card.status)}`}>
-                                {card.status.replace(/_/g, ' ')}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-zinc-400 text-xs">{card.owner_name || <span className="text-zinc-300">{t('cards.noOwner')}</span>}</td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {card.available_actions?.includes('FUND') && (
-                                  <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>
-                                )}
-                                <Button size="sm" variant="outline" onClick={() => viewTx(card)}>{t('cards.viewTx')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => viewDetails(card)}>{t('bitnobCards.cardDetails')}</Button>
-                                {isLive(card) && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => {
-                                      setLimitsModal(card)
-                                      setLimitForm({})
-                                      setLimitsError('')
-                                    }}
-                                  >
-                                    {t('bitnobCards.spendLimits')}
-                                  </Button>
-                                )}
-                                {card.available_actions?.includes('FREEZE') || card.available_actions?.includes('UNFREEZE') || card.status === 'frozen' ? (
-                                  <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
-                                    {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
-                                  </Button>
-                                ) : null}
-                                {isLive(card) && (
-                                  <Button
-                                    size="sm"
-                                    variant="destructive"
-                                    onClick={() => {
-                                      setTerminateModal(card)
-                                      setTerminateReason('')
-                                      setTerminateError('')
-                                    }}
-                                  >
-                                    {t('bitnobCards.terminate')}
-                                  </Button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                            </span>
+                          ),
+                        },
+                        { key: 'cardholder', label: t('cards.cardholder'), render: (card) => <span className="text-xs text-muted-foreground">{card.name}</span> },
+                        { key: 'balance', label: t('cards.balance'), align: 'right', render: (card) => <span className="text-xs font-medium">${card.display_amount} {card.balance_currency}</span> },
+                        {
+                          key: 'status',
+                          label: t('common.status'),
+                          render: (card) => (
+                            <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium border ${statusStyle(card.status)}`}>
+                              {card.status.replace(/_/g, ' ')}
+                            </span>
+                          ),
+                        },
+                        { key: 'owner', label: t('cards.owner'), render: (card) => <span className="text-xs text-muted-foreground">{card.owner_name || t('cards.noOwner')}</span> },
+                        {
+                          key: 'actions',
+                          label: t('common.actions'),
+                          render: (card) => (
+                            <div className="flex flex-wrap gap-1">
+                              {card.available_actions?.includes('FUND') && (
+                                <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>
+                              )}
+                              <Button size="sm" variant="outline" onClick={() => viewTx(card)}>{t('cards.viewTx')}</Button>
+                              <Button size="sm" variant="outline" onClick={() => viewDetails(card)}>{t('bitnobCards.cardDetails')}</Button>
+                              {isLive(card) && (
+                                <Button size="sm" variant="outline" onClick={() => { setLimitsModal(card); setLimitForm({}); setLimitsError('') }}>
+                                  {t('bitnobCards.spendLimits')}
+                                </Button>
+                              )}
+                              {card.available_actions?.includes('FREEZE') || card.available_actions?.includes('UNFREEZE') || card.status === 'frozen' ? (
+                                <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
+                                  {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
+                                </Button>
+                              ) : null}
+                              {isLive(card) && (
+                                <Button size="sm" variant="destructive" onClick={() => { setTerminateModal(card); setTerminateReason(''); setTerminateError('') }}>
+                                  {t('bitnobCards.terminate')}
+                                </Button>
+                              )}
+                            </div>
+                          ),
+                        },
+                      ]}
+                      rows={activeCards}
+                      rowKey={(card) => card.id}
+                    />
                   </div>
                   <div className="sm:hidden space-y-3 mb-6">
                     {activeCards.map(card => (
-                      <div key={card.id} className="bg-white rounded-2xl shadow-md p-5">
+                      <div key={card.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
                         <div className="flex items-start justify-between mb-2">
                           <div>
                             <p className="font-mono text-xs">
                               {card.masked_pan || '—'}
                               {card.card_program && card.card_program !== 'prepaid' && (
-                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-100">
+                                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-500/10 text-violet-700 border border-violet-500/20 dark:text-violet-300">
                                   {programLabel(card.card_program)}
                                 </span>
                               )}
@@ -1157,8 +1048,8 @@ export default function BitnobCardsPage() {
                           </div>
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyle(card.status)}`}>{card.status.replace(/_/g, ' ')}</span>
                         </div>
-                        <p className="text-lg font-bold mb-2">${card.display_amount} <span className="text-zinc-400 text-xs font-normal">{card.balance_currency}</span></p>
-                        <p className="text-xs text-zinc-500 mb-3">{t('cards.owner')}: <span className="text-zinc-700">{card.owner_name || t('cards.noOwner')}</span></p>
+                        <p className="text-lg font-bold mb-2">${card.display_amount} <span className="text-muted-foreground text-xs font-normal">{card.balance_currency}</span></p>
+                        <p className="text-xs text-muted-foreground mb-3">{t('cards.owner')}: <span className="text-foreground">{card.owner_name || t('cards.noOwner')}</span></p>
                         <div className="flex flex-wrap gap-1">
                           {card.available_actions?.includes('FUND') && <Button size="sm" variant="outline" onClick={() => { setFundModal(card); setFundAction('fund') }}>{t('cards.topup')}</Button>}
                           <Button size="sm" variant="outline" onClick={() => viewTx(card)}>{t('cards.viewTx')}</Button>
@@ -1181,27 +1072,19 @@ export default function BitnobCardsPage() {
 
               {failedCards.length > 0 && (
                 <>
-                  <h2 className="text-sm font-semibold text-zinc-500 mb-3">{t('bitnobCards.failedCards')} ({failedCards.length})</h2>
-                  <div className="bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="bg-zinc-50 border-b border-zinc-200">
-                        <tr>
-                          {[t('cards.cardholder'), t('common.createdAt'), t('bitnobCards.failureReason')].map(h => (
-                            <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {failedCards.map(card => (
-                          <tr key={card.id} className="hover:bg-zinc-50 opacity-60">
-                            <td className="px-4 py-3 text-zinc-600 text-xs">{card.name}</td>
-                            <td className="px-4 py-3 text-zinc-400 text-xs whitespace-nowrap">{new Date(card.created_at).toLocaleString()}</td>
-                            <td className="px-4 py-3 text-red-500 text-xs">{card.failure_reason || '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <h2 className="text-sm font-semibold text-muted-foreground mb-3">{t('bitnobCards.failedCards')} ({failedCards.length})</h2>
+                  <div className="opacity-60">
+                    <DataTable
+                      columns={[
+                        { key: 'cardholder', label: t('cards.cardholder'), render: (card) => <span className="text-xs text-muted-foreground">{card.name}</span> },
+                        { key: 'createdAt', label: t('common.createdAt'), render: (card) => <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(card.created_at).toLocaleString()}</span> },
+                        { key: 'failureReason', label: t('bitnobCards.failureReason'), render: (card) => <span className="text-xs text-red-500 dark:text-red-400">{card.failure_reason || '—'}</span> },
+                      ]}
+                      rows={failedCards}
+                      rowKey={(card) => card.id}
+                    />
                   </div>
+                  
                 </>
               )}
             </>

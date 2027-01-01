@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import DataTable from '@/components/data-table'
+import PageHeader from '@/components/page-header'
+
+const selectClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
 
 interface CardTransaction {
   id: string
@@ -118,13 +123,13 @@ export default function BitnobTransactionsPage() {
   function statusStyle(status: string) {
     switch (status) {
       case 'completed':
-        return 'bg-green-50 text-green-700 border-green-100'
+        return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
       case 'pending':
-        return 'bg-amber-50 text-amber-700 border-amber-100'
+        return 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
       case 'failed':
-        return 'bg-red-50 text-red-700 border-red-100'
+        return 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
       default:
-        return 'bg-zinc-50 text-zinc-600 border-zinc-200'
+        return 'bg-muted text-muted-foreground border-border'
     }
   }
 
@@ -134,21 +139,19 @@ export default function BitnobTransactionsPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-zinc-900">{t('bitnobTransactions.title')}</h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            {t('bitnobTransactions.subtitle', { count: pageInfo?.total ?? rows.length })}
-          </p>
-        </div>
-        <div className="text-sm text-zinc-500">
-          {t('bitnobTransactions.spentInView')}: <span className="font-semibold text-zinc-900">${totalSpent.toFixed(2)}</span>
-        </div>
-      </div>
+      <PageHeader
+        title={t('bitnobTransactions.title')}
+        description={t('bitnobTransactions.subtitle', { count: pageInfo?.total ?? rows.length })}
+        actions={
+          <div className="text-sm text-muted-foreground">
+            {t('bitnobTransactions.spentInView')}: <span className="font-semibold text-foreground">${totalSpent.toFixed(2)}</span>
+          </div>
+        }
+      />
 
-      {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{error}</div>}
+      {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{error}</div>}
 
-      <form onSubmit={submitFilters} className="bg-white rounded-2xl shadow-md p-5 mb-6">
+      <form onSubmit={submitFilters} className="bg-card border border-border rounded-2xl shadow-sm p-5 mb-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="space-y-1">
             <Label>{t('bitnobTransactions.search')}</Label>
@@ -156,14 +159,14 @@ export default function BitnobTransactionsPage() {
           </div>
           <div className="space-y-1">
             <Label>{t('wallet.txType')}</Label>
-            <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))}>
+            <select className={selectClass} value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))}>
               <option value="">{t('bitnobTransactions.allTypes')}</option>
               {TX_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
             </select>
           </div>
           <div className="space-y-1">
             <Label>{t('common.status')}</Label>
-            <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
+            <select className={selectClass} value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
               <option value="">{t('bitnobTransactions.allStatuses')}</option>
               {TX_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
             </select>
@@ -192,60 +195,58 @@ export default function BitnobTransactionsPage() {
       </form>
 
       {loading ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('common.loading')}</div>
+        <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('common.loading')}</div>
       ) : rows.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('wallet.noTransactions')}</div>
+        <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('wallet.noTransactions')}</div>
       ) : (
         <>
-          <div className="hidden sm:block bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-50 border-b border-zinc-200">
-                <tr>
-                  {[
-                    t('common.createdAt'),
-                    t('cards.cardNumber'),
-                    t('cards.cardholder'),
-                    t('wallet.txType'),
-                    t('wallet.txAmount'),
-                    t('common.status'),
-                    t('bitnobTransactions.merchant'),
-                    t('common.note'),
-                  ].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {rows.map(tx => (
-                  <tr key={tx.id} className="hover:bg-zinc-50">
-                    <td className="px-4 py-3 text-zinc-400 text-xs whitespace-nowrap">{new Date(tx.created_at).toLocaleString()}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{tx.last_four_digit ? `•••• ${tx.last_four_digit}` : '—'}</td>
-                    <td className="px-4 py-3 text-zinc-600 text-xs">{tx.cardholder_name || '—'}</td>
-                    <td className="px-4 py-3 text-zinc-600 text-xs capitalize">{tx.type}</td>
-                    <td className="px-4 py-3 font-medium text-xs">${tx.display_amount} {tx.currency}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${statusStyle(tx.status)}`}>{tx.status}</span>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-600 text-xs">{tx.merchant_name || '—'}</td>
-                    <td className="px-4 py-3 text-zinc-400 text-xs max-w-[16rem] truncate" title={tx.description}>{tx.description || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="hidden sm:block">
+            <DataTable
+              columns={[
+                {
+                  key: 'createdAt',
+                  label: t('common.createdAt'),
+                  render: (tx) => <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(tx.created_at).toLocaleString()}</span>,
+                },
+                { key: 'cardNumber', label: t('cards.cardNumber'), render: (tx) => <span className="font-mono text-xs">{tx.last_four_digit ? `\u2022\u2022\u2022\u2022 ${tx.last_four_digit}` : '\u2014'}</span> },
+                { key: 'cardholder', label: t('cards.cardholder'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.cardholder_name || '\u2014'}</span> },
+                { key: 'type', label: t('wallet.txType'), render: (tx) => <span className="text-xs capitalize text-muted-foreground">{tx.type}</span> },
+                { key: 'amount', label: t('wallet.txAmount'), align: 'right', render: (tx) => <span className="text-xs font-medium">${tx.display_amount} {tx.currency}</span> },
+                {
+                  key: 'status',
+                  label: t('common.status'),
+                  render: (tx) => (
+                    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium border ${statusStyle(tx.status)}`}>{tx.status}</span>
+                  ),
+                },
+                { key: 'merchant', label: t('bitnobTransactions.merchant'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.merchant_name || '\u2014'}</span> },
+                {
+                  key: 'note',
+                  label: t('common.note'),
+                  render: (tx) => (
+                    <span className="block max-w-[16rem] truncate text-xs text-muted-foreground" title={tx.description}>
+                      {tx.description || '\u2014'}
+                    </span>
+                  ),
+                },
+              ]}
+              rows={rows}
+              rowKey={(tx) => tx.id}
+            />
           </div>
 
           <div className="sm:hidden space-y-3">
             {rows.map(tx => (
-              <div key={tx.id} className="bg-white rounded-2xl shadow-md p-4">
+              <div key={tx.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm">
                 <div className="flex items-start justify-between mb-1">
                   <div>
-                    <p className="text-sm font-semibold">${tx.display_amount} <span className="text-zinc-400 text-xs font-normal">{tx.currency}</span></p>
-                    <p className="text-xs text-zinc-500 capitalize">{tx.type} · {tx.cardholder_name || '—'}</p>
+                    <p className="text-sm font-semibold">${tx.display_amount} <span className="text-muted-foreground text-xs font-normal">{tx.currency}</span></p>
+                    <p className="text-xs capitalize text-muted-foreground">{tx.type} · {tx.cardholder_name || '—'}</p>
                   </div>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${statusStyle(tx.status)}`}>{tx.status}</span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-1">{new Date(tx.created_at).toLocaleString()}</p>
-                {tx.merchant_name && <p className="text-xs text-zinc-500 mt-1">{tx.merchant_name}</p>}
+                <p className="text-xs text-muted-foreground mt-1">{new Date(tx.created_at).toLocaleString()}</p>
+                {tx.merchant_name && <p className="text-xs text-muted-foreground mt-1">{tx.merchant_name}</p>}
               </div>
             ))}
           </div>

@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import DataTable from '@/components/data-table'
+import Modal from '@/components/modal'
+import PageHeader from '@/components/page-header'
 
 interface Account {
   account_id: string
@@ -112,27 +115,24 @@ export default function WalletPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">{t('wallet.title')}</h1>
-        <Button onClick={() => setShowGenerate(true)} className="w-full sm:w-auto">{t('wallet.generateAddress')}</Button>
-      </div>
+      <PageHeader
+        title={t('wallet.title')}
+        actions={<Button onClick={() => setShowGenerate(true)} className="w-full sm:w-auto">{t('wallet.generateAddress')}</Button>}
+      />
 
       {error && (
-        <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{error}</div>
+        <div className="mb-4 rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{error}</div>
       )}
 
       {/* Generate Address Modal */}
-      {showGenerate && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-4">{t('wallet.generateAddress')}</h2>
-            <form onSubmit={generateAddress} className="space-y-3">
+      <Modal open={showGenerate} onOpenChange={(open) => { setShowGenerate(open); if (!open) setGenError('') }} title={t('wallet.generateAddress')}>
+        <form onSubmit={generateAddress} className="space-y-3">
               {genError && (
-                <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2">{genError}</div>
+                <div className="rounded-lg bg-red-50 border border-red-100 text-red-700 text-sm px-3 py-2 dark:bg-red-500/10 dark:border-red-500/20 dark:text-red-400">{genError}</div>
               )}
               <div className="space-y-1">
                 <Label>{t('wallet.chain')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={chain} onChange={e => setChain(e.target.value)}>
+                <select className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" value={chain} onChange={e => setChain(e.target.value)}>
                   {CHAINS.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
@@ -141,101 +141,100 @@ export default function WalletPage() {
                 <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={t('wallet.labelPlaceholder')} />
               </div>
               <div className="flex gap-2 pt-2">
-                <Button type="submit" disabled={generating}>{generating ? t('cards.issuing') : t('common.confirm')}</Button>
-                <Button type="button" variant="outline" onClick={() => { setShowGenerate(false); setGenError('') }}>{t('common.cancel')}</Button>
-              </div>
-            </form>
-          </div>
+          <Button type="submit" disabled={generating}>{generating ? t('cards.issuing') : t('common.confirm')}</Button>
+          <Button type="button" variant="outline" onClick={() => { setShowGenerate(false); setGenError('') }}>{t('common.cancel')}</Button>
         </div>
-      )}
+        </form>
+      </Modal>
 
       {loading ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('common.loading')}</div>
+        <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('common.loading')}</div>
       ) : (
         <>
-          <h2 className="text-sm font-semibold text-zinc-500 mb-3">{t('wallet.balances')}</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-3">{t('wallet.balances')}</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
             {accounts.map(a => (
-              <div key={a.account_id} className="rounded-2xl border border-zinc-100 bg-white shadow-md p-5">
-                <p className="text-xs text-zinc-500 mb-1">{a.currency}</p>
-                <p className="text-xl font-bold text-zinc-900">{a.available_balance_formatted}</p>
+              <div key={a.account_id} className="rounded-2xl border border-border bg-card shadow-sm p-5">
+                <p className="text-xs text-muted-foreground mb-1">{a.currency}</p>
+                <p className="text-xl font-bold text-foreground">{a.available_balance_formatted}</p>
               </div>
             ))}
           </div>
 
-          <h2 className="text-sm font-semibold text-zinc-500 mb-3">{t('wallet.depositAddresses')}</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-3">{t('wallet.depositAddresses')}</h2>
           {addresses.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('wallet.noAddresses')}</div>
+            <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('wallet.noAddresses')}</div>
           ) : (
-            <div className="bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-zinc-50 border-b border-zinc-200">
-                  <tr>
-                    {[t('wallet.chain'), t('wallet.address'), t('wallet.label'), t('common.status'), t('common.actions')].map(h => (
-                      <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {addresses.map(a => (
-                    <tr key={a.id} className="hover:bg-zinc-50">
-                      <td className="px-4 py-3 text-zinc-600 uppercase text-xs font-medium">{a.chain}</td>
-                      <td className="px-4 py-3 font-mono text-xs break-all">{a.address}</td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">{a.label || '—'}</td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border border-green-100">
-                          {a.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Button size="sm" variant="outline" onClick={() => copyAddress(a.address)}>
-                          {copied === a.address ? t('wallet.copied') : t('wallet.copy')}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              columns={[
+                { key: 'chain', label: t('wallet.chain'), render: (a) => <span className="text-xs font-medium uppercase text-muted-foreground">{a.chain}</span> },
+                { key: 'address', label: t('wallet.address'), render: (a) => <span className="break-all font-mono text-xs">{a.address}</span> },
+                { key: 'label', label: t('wallet.label'), render: (a) => <span className="text-xs text-muted-foreground">{a.label || '—'}</span> },
+                {
+                  key: 'status',
+                  label: t('common.status'),
+                  render: (a) => (
+                    <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      {a.status}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  label: t('common.actions'),
+                  render: (a) => (
+                    <Button size="sm" variant="outline" onClick={() => copyAddress(a.address)}>
+                      {copied === a.address ? t('wallet.copied') : t('wallet.copy')}
+                    </Button>
+                  ),
+                },
+              ]}
+              rows={addresses}
+              rowKey={(a) => a.id}
+            />
           )}
 
-          <h2 className="text-sm font-semibold text-zinc-500 mb-3 mt-8">{t('wallet.recentTransactions')}</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-3 mt-8">{t('wallet.recentTransactions')}</h2>
           {transactions.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">{t('wallet.noTransactions')}</div>
+            <div className="bg-card border border-border rounded-2xl py-16 text-center text-muted-foreground text-sm">{t('wallet.noTransactions')}</div>
           ) : (
-            <div className="bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-zinc-50 border-b border-zinc-200">
-                  <tr>
-                    {[t('wallet.txType'), t('wallet.txAmount'), t('common.status'), t('common.createdAt')].map(h => (
-                      <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {transactions.map(tx => (
-                    <tr key={tx.transaction_id} className="hover:bg-zinc-50">
-                      <td className="px-4 py-3 text-zinc-600 text-xs">{tx.type}</td>
-                      <td className={`px-4 py-3 font-medium text-xs ${tx.side === 'Credit' ? 'text-green-600' : 'text-zinc-700'}`}>
-                        {tx.amount_formatted}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
-                          tx.state === 'SETTLED'
-                            ? 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border-green-100'
-                            : tx.state === 'FAILED' || tx.state === 'REVERSED'
-                              ? 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border-red-100'
-                              : 'bg-gradient-to-br from-amber-50 to-yellow-50 text-amber-700 border-amber-100'
-                        }`}>
-                          {tx.state}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs whitespace-nowrap">{new Date(tx.created_at).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              columns={[
+                { key: 'type', label: t('wallet.txType'), render: (tx) => <span className="text-xs text-muted-foreground">{tx.type}</span> },
+                {
+                  key: 'amount',
+                  label: t('wallet.txAmount'),
+                  align: 'right',
+                  render: (tx) => (
+                    <span className={`text-xs font-medium ${tx.side === 'Credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>
+                      {tx.amount_formatted}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  label: t('common.status'),
+                  render: (tx) => (
+                    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium border ${
+                      tx.state === 'SETTLED'
+                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400'
+                        : tx.state === 'FAILED' || tx.state === 'REVERSED'
+                          ? 'bg-red-500/10 text-red-600 border-red-500/20 dark:text-red-400'
+                          : 'bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400'
+                    }`}>
+                      {tx.state}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'createdAt',
+                  label: t('common.createdAt'),
+                  render: (tx) => <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(tx.created_at).toLocaleString()}</span>,
+                },
+              ]}
+              rows={transactions}
+              rowKey={(tx) => tx.transaction_id}
+            />
           )}
         </>
       )}

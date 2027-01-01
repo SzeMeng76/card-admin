@@ -2,10 +2,19 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { CreditCard, Wallet, TrendingUp } from 'lucide-react'
+import { CreditCard, Wallet, TrendingUp, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import DataTable from '@/components/data-table'
+import Modal from '@/components/modal'
+import PageHeader from '@/components/page-header'
+import StatCard from '@/components/stat-card'
 import { cs, money } from '@/lib/currency'
+
+const selectClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:w-auto'
+const selectFullClass =
+  'flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
 
 interface Card {
   id: number
@@ -267,77 +276,39 @@ export default function CardsPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h1 className="text-2xl font-bold text-zinc-900">{t('cards.title')}</h1>
-        <Button onClick={() => setShowAdd(true)} className="w-full sm:w-auto">{t('cards.addCard')}</Button>
-      </div>
+      <PageHeader
+        title={t('cards.title')}
+        actions={<Button onClick={() => setShowAdd(true)} className="w-full sm:w-auto">{t('cards.addCard')}</Button>}
+      />
 
       {/* Balance statistics — active (normal) cards only, grouped by currency */}
-      <div className="mb-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-zinc-100 bg-white shadow-md p-5">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3 bg-emerald-50">
-            <Wallet className="w-5 h-5 text-emerald-600" />
-          </div>
-          <p className="text-xs text-zinc-500 mb-1">{t('cards.activeBalanceCards')}</p>
-          <p className="text-2xl font-bold text-zinc-900">{totalActiveCards}</p>
-          <p className="text-xs text-zinc-400 truncate mt-0.5">{t('cards.activeCardsHint')}</p>
-        </div>
-        <div className="rounded-2xl border border-zinc-100 bg-white shadow-md p-5">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3 bg-amber-50">
-            <CreditCard className="w-5 h-5 text-amber-600" />
-          </div>
-          <p className="text-xs text-zinc-500 mb-1">{t('cards.activeTotalBalance')}</p>
-          {statsByCurrency.length === 0 ? (
-            <p className="text-2xl font-bold text-zinc-900">—</p>
-          ) : (
-            <div className="space-y-1">
-              {statsByCurrency.map(s => (
-                <p key={s.currency} className="text-lg font-bold text-zinc-900 leading-tight">
-                  {money(s.currency, s.total)}
-                  <span className="text-xs text-zinc-400 font-normal ml-1">{s.currency}</span>
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="rounded-2xl border border-zinc-100 bg-white shadow-md p-5">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3 bg-violet-50">
-            <TrendingUp className="w-5 h-5 text-violet-600" />
-          </div>
-          <p className="text-xs text-zinc-500 mb-1">{t('cards.maxSingleBalance')}</p>
-          {statsByCurrency.length === 0 ? (
-            <p className="text-2xl font-bold text-zinc-900">—</p>
-          ) : (
-            <div className="space-y-1">
-              {statsByCurrency.map(s => (
-                <p key={s.currency} className="text-lg font-bold text-zinc-900 leading-tight">
-                  {money(s.currency, s.max)}
-                  <span className="text-xs text-zinc-400 font-normal ml-1">{s.currency}</span>
-                </p>
-              ))}
-            </div>
-          )}
-          {maxStat && (
-            <p className="text-xs text-zinc-400 truncate mt-1">
-              {t('cards.maxOverall')}: {money(maxStat.currency, maxStat.max)}
-            </p>
-          )}
-        </div>
-        <div className="rounded-2xl border border-zinc-100 bg-white shadow-md p-5">
-          <p className="text-xs text-zinc-500 mb-1">{t('cards.activeCardsByCurrency')}</p>
-          {statsByCurrency.length === 0 ? (
-            <p className="text-2xl font-bold text-zinc-900">—</p>
-          ) : (
-            <div className="space-y-1">
-              {statsByCurrency.map(s => (
-                <p key={s.currency} className="text-lg font-bold text-zinc-900 leading-tight">
-                  {s.count}
-                  <span className="text-xs text-zinc-400 font-normal ml-1">{t('cards.cardsUnit')} {s.currency}</span>
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
+      <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          label={t('cards.activeBalanceCards')}
+          icon={Wallet}
+          toneClassName="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
+          value={totalActiveCards}
+          sub={t('cards.activeCardsHint')}
+        />
+        <StatCard
+          label={t('cards.activeTotalBalance')}
+          icon={CreditCard}
+          toneClassName="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
+          lines={statsByCurrency.map((s) => `${money(s.currency, s.total)} ${s.currency}`)}
+        />
+        <StatCard
+          label={t('cards.maxSingleBalance')}
+          icon={TrendingUp}
+          toneClassName="bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400"
+          lines={statsByCurrency.map((s) => `${money(s.currency, s.max)} ${s.currency}`)}
+          sub={maxStat ? `${t('cards.maxOverall')}: ${money(maxStat.currency, maxStat.max)}` : undefined}
+        />
+        <StatCard
+          label={t('cards.activeCardsByCurrency')}
+          icon={Layers}
+          toneClassName="bg-muted text-muted-foreground"
+          lines={statsByCurrency.map((s) => `${s.count} ${t('cards.cardsUnit')} ${s.currency}`)}
+        />
       </div>
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
@@ -348,7 +319,7 @@ export default function CardsPage() {
           className="w-full sm:max-w-xs"
         />
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterOwnerId}
           onChange={e => setFilterOwnerId(e.target.value)}
         >
@@ -359,7 +330,7 @@ export default function CardsPage() {
           ))}
         </select>
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterTelegramId}
           onChange={e => setFilterTelegramId(e.target.value)}
         >
@@ -369,7 +340,7 @@ export default function CardsPage() {
           ))}
         </select>
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={filterCurrency}
           onChange={e => setFilterCurrency(e.target.value)}
         >
@@ -379,7 +350,7 @@ export default function CardsPage() {
           ))}
         </select>
         <select
-          className="flex h-10 w-full sm:w-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+          className={selectClass}
           value={sortKey}
           onChange={e => setSortKey(e.target.value as 'default' | 'balanceDesc' | 'balanceAsc')}
         >
@@ -388,15 +359,12 @@ export default function CardsPage() {
           <option value="balanceAsc">{t('cards.sortBalanceAsc')}</option>
         </select>
         {sortKey !== 'default' && (
-          <p className="text-xs text-zinc-400">{t('cards.differentCurrencyHint')}</p>
+          <p className="text-xs text-muted-foreground">{t('cards.differentCurrencyHint')}</p>
         )}
       </div>
 
       {/* Add Card Modal */}
-      {showAdd && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-4">{t('cards.addCard')}</h2>
+      <Modal open={showAdd} onOpenChange={setShowAdd} title={t('cards.addCard')} className="max-w-md">
             <form onSubmit={addCard} className="space-y-3">
               <div className="space-y-1">
                 <Label>{t('cards.cardNumber')}</Label>
@@ -405,7 +373,7 @@ export default function CardsPage() {
               <div className="space-y-1">
                 <Label>{t('cards.owner')}</Label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+                  className={selectFullClass}
                   value={form.ownerId}
                   onChange={e => setForm(f => ({ ...f, ownerId: e.target.value }))}
                 >
@@ -453,28 +421,28 @@ export default function CardsPage() {
               </div>
               <div className="space-y-1">
                 <Label>{t('cards.currency')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}>
+                <select className={selectFullClass} value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}>
                   <option value="USD">USD ($)</option>
                   <option value="GBP">GBP (£)</option>
                   <option value="EUR">EUR (€)</option>
                   <option value="HKD">HKD (HK$)</option>
                 </select>
               </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.save')}</Button>
-                <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.save')}</Button>
+            <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>{t('common.cancel')}</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Balance Modal */}
       {balanceModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-1">{balanceModal.card_number}</h2>
-            <p className="text-sm text-zinc-500 mb-4">{t('cards.balance')}: {money(balanceModal.currency, balanceModal.balance)}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setBalanceModal(null) }}
+          title={balanceModal.card_number}
+          description={`${t('cards.balance')}: ${money(balanceModal.currency, balanceModal.balance)}`}
+        >
             <div className="flex gap-2 mb-4">
               <Button size="sm" variant={balanceType === 'topup' ? 'default' : 'outline'} onClick={() => setBalanceType('topup')}>{t('cards.topup')}</Button>
               <Button size="sm" variant={balanceType === 'deduct' ? 'destructive' : 'outline'} onClick={() => setBalanceType('deduct')}>{t('cards.deduct')}</Button>
@@ -492,24 +460,22 @@ export default function CardsPage() {
                 <Label>交易时间（可选）</Label>
                 <Input type="datetime-local" value={balanceForm.createdAt} onChange={e => setBalanceForm(f => ({ ...f, createdAt: e.target.value }))} />
               </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.confirm')}</Button>
-                <Button type="button" variant="outline" onClick={() => setBalanceModal(null)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.confirm')}</Button>
+            <Button type="button" variant="outline" onClick={() => setBalanceModal(null)}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </form>
+        </Modal>
       )}
 
       {/* Replace Card Modal */}
       {replaceModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-1">{t('cards.replaceCard')}</h2>
-            <p className="text-xs text-zinc-500 mb-4">
-              <span className="font-mono">{replaceModal.card_number}</span> · {money(replaceModal.currency, replaceModal.balance)}
-            </p>
-            <p className="text-xs text-zinc-400 mb-3">{t('cards.replaceHint')}</p>
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setReplaceModal(null) }}
+          title={t('cards.replaceCard')}
+          description={`${replaceModal.card_number} · ${money(replaceModal.currency, replaceModal.balance)} — ${t('cards.replaceHint')}`}
+        >
             <form onSubmit={saveReplace} className="space-y-3">
               <div className="space-y-1">
                 <Label>{t('cards.newCardNumber')}</Label>
@@ -531,21 +497,23 @@ export default function CardsPage() {
                 <input type="checkbox" checked={replaceForm.transferBalance} onChange={e => setReplaceForm(f => ({ ...f, transferBalance: e.target.checked }))} />
                 {t('cards.transferBalance')}
               </label>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.confirm')}</Button>
-                <Button type="button" variant="outline" onClick={() => setReplaceModal(null)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.confirm')}</Button>
+            <Button type="button" variant="outline" onClick={() => setReplaceModal(null)}>{t('common.cancel')}</Button>
           </div>
-        </div>
+        </form>
+        </Modal>
       )}
 
       {/* Edit Card Modal */}
       {editModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
-            <h2 className="font-semibold mb-1">{t('common.edit')} — <span className="font-mono text-sm">{editModal.card_number}</span></h2>
-            <form onSubmit={saveEdit} className="space-y-3 mt-4">
+        <Modal
+          open
+          onOpenChange={(open) => { if (!open) setEditModal(null) }}
+          title={<>{t('common.edit')} — <span className="font-mono text-sm">{editModal.card_number}</span></>}
+          className="max-w-md"
+        >
+          <form onSubmit={saveEdit} className="space-y-3">
               <div className="space-y-1">
                 <Label>{t('cards.cardNumber')}</Label>
                 <Input value={editForm.cardNumber} onChange={e => setEditForm(f => ({ ...f, cardNumber: e.target.value }))} required />
@@ -565,7 +533,7 @@ export default function CardsPage() {
               <div className="space-y-1">
                 <Label>{t('cards.owner')}</Label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+                  className={selectFullClass}
                   value={editForm.ownerId}
                   onChange={e => setEditForm(f => ({ ...f, ownerId: e.target.value }))}
                 >
@@ -597,109 +565,127 @@ export default function CardsPage() {
               </div>
               <div className="space-y-1">
                 <Label>{t('cards.currency')}</Label>
-                <select className="flex h-10 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm" value={editForm.currency} onChange={e => setEditForm(f => ({ ...f, currency: e.target.value }))}>
+                <select className={selectFullClass} value={editForm.currency} onChange={e => setEditForm(f => ({ ...f, currency: e.target.value }))}>
                   <option value="USD">USD ($)</option>
                   <option value="GBP">GBP (£)</option>
                   <option value="EUR">EUR (€)</option>
                   <option value="HKD">HKD (HK$)</option>
                 </select>
               </div>
-              <div className="flex gap-2 pt-2">
-                <Button type="submit">{t('common.save')}</Button>
-                <Button type="button" variant="outline" onClick={() => setEditModal(null)}>{t('common.cancel')}</Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit">{t('common.save')}</Button>
+            <Button type="button" variant="outline" onClick={() => setEditModal(null)}>{t('common.cancel')}</Button>
           </div>
-        </div>
+          </form>
+        </Modal>
       )}
 
       {loading ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">
+        <div className="rounded-2xl border border-border bg-card py-16 text-center text-sm text-muted-foreground">
           {t('common.loading')}
         </div>
       ) : sorted.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-md py-16 text-center text-zinc-400 text-sm">
+        <div className="rounded-2xl border border-border bg-card py-16 text-center text-sm text-muted-foreground">
           {t('cards.noResults')}
         </div>
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden sm:block bg-white rounded-2xl shadow-md overflow-hidden overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-50 border-b border-zinc-200">
-                <tr>
-                  <th className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{t('cards.cardNumber')}</th>
-                  <th className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{t('cards.owner')}</th>
-                  <th
-                    onClick={toggleBalanceSort}
-                    className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap cursor-pointer select-none hover:text-zinc-900"
-                    title={t('cards.sortByBalance')}
-                  >
-                    {t('cards.balance')}
-                    <span className="ml-1 text-zinc-400">
-                      {sortKey === 'balanceDesc' ? '▼' : sortKey === 'balanceAsc' ? '▲' : '↕'}
+          <div className="hidden sm:block">
+            <DataTable
+              columns={[
+                { key: 'cardNumber', label: t('cards.cardNumber'), render: (card) => <span className="font-mono text-xs">{card.card_number}</span> },
+                {
+                  key: 'owner',
+                  label: t('cards.owner'),
+                  render: (card) => (
+                    <span className="text-muted-foreground">
+                      {card.owner_name || t('cards.noOwner')}
+                      {card.owner_telegram_id && <span className="ml-2 text-xs text-sky-600 dark:text-sky-400">(TG: {card.owner_telegram_id})</span>}
                     </span>
-                  </th>
-                  {[t('common.status'), t('cards.expiresAt'), t('cards.billingAddress'), t('common.note'), t('common.actions')].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-zinc-500 font-medium text-xs whitespace-nowrap">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {sorted.map(card => (
-                  <tr key={card.id} className="hover:bg-zinc-50">
-                    <td className="px-4 py-3 font-mono text-xs">{card.card_number}</td>
-                    <td className="px-4 py-3 text-zinc-600">
-                      {card.owner_name || <span className="text-zinc-400">{t('cards.noOwner')}</span>}
-                      {card.owner_telegram_id && <span className="ml-2 text-xs text-blue-600">(TG: {card.owner_telegram_id})</span>}
-                    </td>
-                    <td className="px-4 py-3 font-medium">{money(card.currency, card.balance)} <span className="text-zinc-400 text-xs font-normal">{card.currency}</span></td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${card.status === 'active' ? 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border border-green-100' : 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border border-red-100'}`}>
-                        {t(`common.${card.status as 'active' | 'frozen'}`)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-400 text-xs">{card.expires_at ? (() => { const p = card.expires_at.slice(0,7).split('-'); return `${p[1]}/${p[0]}` })() : '—'}</td>
-                    <td className="px-4 py-3 text-zinc-400 text-xs max-w-[160px] truncate" title={card.billing_address || ''}>{card.billing_address || '—'}</td>
-                    <td className="px-4 py-3 text-zinc-400 text-xs">{card.note || '—'}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-1">
-                        <Button size="sm" variant="outline" onClick={() => { setBalanceModal(card); setBalanceType('topup') }}>{t('cards.topup')}</Button>
-                        <Button size="sm" variant="outline" onClick={() => openEdit(card)}>{t('common.edit')}</Button>
-                        {card.provider !== 'bitnob' && <Button size="sm" variant="outline" onClick={() => openReplace(card)}>{t('cards.replace')}</Button>}
-                        <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
-                          {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
-                        </Button>
-                        <Button size="sm" variant="destructive" onClick={() => deleteCard(card.id)}>{t('common.delete')}</Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  ),
+                },
+                {
+                  key: 'balance',
+                  label: t('cards.balance'),
+                  align: 'right',
+                  render: (card) => (
+                    <span className="font-medium">
+                      {money(card.currency, card.balance)}{' '}
+                      <span className="text-xs font-normal text-muted-foreground">{card.currency}</span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  label: t('common.status'),
+                  render: (card) => (
+                    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${card.status === 'active' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+                      {t(`common.${card.status as 'active' | 'frozen'}`)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'expiresAt',
+                  label: t('cards.expiresAt'),
+                  render: (card) => (
+                    <span className="text-xs text-muted-foreground">
+                      {card.expires_at ? (() => { const p = card.expires_at.slice(0, 7).split('-'); return `${p[1]}/${p[0]}` })() : '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'billingAddress',
+                  label: t('cards.billingAddress'),
+                  render: (card) => (
+                    <span className="block max-w-[160px] truncate text-xs text-muted-foreground" title={card.billing_address || ''}>
+                      {card.billing_address || '—'}
+                    </span>
+                  ),
+                },
+                { key: 'note', label: t('common.note'), render: (card) => <span className="text-xs text-muted-foreground">{card.note || '—'}</span> },
+                {
+                  key: 'actions',
+                  label: t('common.actions'),
+                  render: (card) => (
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="outline" onClick={() => { setBalanceModal(card); setBalanceType('topup') }}>{t('cards.topup')}</Button>
+                      <Button size="sm" variant="outline" onClick={() => openEdit(card)}>{t('common.edit')}</Button>
+                      {card.provider !== 'bitnob' && <Button size="sm" variant="outline" onClick={() => openReplace(card)}>{t('cards.replace')}</Button>}
+                      <Button size="sm" variant="outline" onClick={() => toggleStatus(card)}>
+                        {card.status === 'active' ? t('cards.freeze') : t('cards.unfreeze')}
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => deleteCard(card.id)}>{t('common.delete')}</Button>
+                    </div>
+                  ),
+                },
+              ]}
+              rows={sorted}
+              rowKey={(card) => card.id}
+            />
           </div>
 
           {/* Mobile stacked cards */}
-          <div className="sm:hidden space-y-3">
+          <div className="space-y-3 sm:hidden">
             {sorted.map(card => (
-              <div key={card.id} className="bg-white rounded-2xl shadow-md hover:shadow-lg transition-shadow duration-200 p-5">
-                <div className="flex items-start justify-between mb-2">
+              <div key={card.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
+                <div className="mb-2 flex items-start justify-between">
                   <span className="font-mono text-xs">{card.card_number}</span>
-                  <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${card.status === 'active' ? 'bg-gradient-to-br from-green-50 to-emerald-50 text-green-700 border border-green-100' : 'bg-gradient-to-br from-red-50 to-rose-50 text-red-700 border border-red-100'}`}>
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${card.status === 'active' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
                     {t(`common.${card.status as 'active' | 'frozen'}`)}
                   </span>
                 </div>
-                <div className="text-lg font-medium mb-2">
-                  {money(card.currency, card.balance)} <span className="text-zinc-400 text-xs font-normal">{card.currency}</span>
+                <div className="mb-2 text-lg font-medium">
+                  {money(card.currency, card.balance)} <span className="text-xs font-normal text-muted-foreground">{card.currency}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-y-1 text-xs text-zinc-500 mb-3">
+                <div className="mb-3 grid grid-cols-2 gap-y-1 text-xs text-muted-foreground">
                   <div>
-                    {t('cards.owner')}: <span className="text-zinc-700">{card.owner_name || t('cards.noOwner')}</span>
-                    {card.owner_telegram_id && <span className="ml-1 text-blue-600">(TG: {card.owner_telegram_id})</span>}
+                    {t('cards.owner')}: <span className="text-foreground">{card.owner_name || t('cards.noOwner')}</span>
+                    {card.owner_telegram_id && <span className="ml-1 text-sky-600 dark:text-sky-400">(TG: {card.owner_telegram_id})</span>}
                   </div>
-                  <div>{t('cards.expiresAt')}: <span className="text-zinc-700">{card.expires_at ? (() => { const p = card.expires_at!.slice(0,7).split('-'); return `${p[1]}/${p[0]}` })() : '—'}</span></div>
-                  {card.billing_address && <div className="col-span-2 truncate">{t('cards.billingAddress')}: <span className="text-zinc-700">{card.billing_address}</span></div>}
-                  {card.note && <div className="col-span-2">{t('common.note')}: <span className="text-zinc-700">{card.note}</span></div>}
+                  <div>{t('cards.expiresAt')}: <span className="text-foreground">{card.expires_at ? (() => { const p = card.expires_at!.slice(0,7).split('-'); return `${p[1]}/${p[0]}` })() : '—'}</span></div>
+                  {card.billing_address && <div className="col-span-2 truncate">{t('cards.billingAddress')}: <span className="text-foreground">{card.billing_address}</span></div>}
+                  {card.note && <div className="col-span-2">{t('common.note')}: <span className="text-foreground">{card.note}</span></div>}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button size="sm" variant="outline" onClick={() => { setBalanceModal(card); setBalanceType('topup') }}>{t('cards.topup')}</Button>
