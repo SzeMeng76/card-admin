@@ -12,12 +12,12 @@ const Button = React.forwardRef<
     <button
       ref={ref}
       className={cn(
-        'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95',
+        'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 active:scale-95',
         {
-          'bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-300': variant === 'default',
-          'border-2 border-zinc-200 bg-white text-zinc-700 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50': variant === 'outline',
-          'hover:bg-zinc-100': variant === 'ghost',
-          'bg-red-600 text-white shadow-md shadow-red-200 hover:bg-red-700 hover:shadow-lg hover:shadow-red-300': variant === 'destructive',
+          'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90': variant === 'default',
+          'border border-input bg-background hover:bg-accent hover:text-accent-foreground': variant === 'outline',
+          'hover:bg-accent hover:text-accent-foreground': variant === 'ghost',
+          'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90': variant === 'destructive',
         },
         {
           'h-10 px-4 py-2 text-sm': size === 'default',

@@ -30,7 +30,22 @@
     "wrongPassword": "Current password is incorrect",
     "previous": "Previous",
     "next": "Next",
-    "total": "Total"
+    "total": "Total",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "toggleTheme": "Toggle theme",
+    "bindTelegram": "Bind Telegram",
+    "telegramTitle": "Bind Telegram",
+    "telegramDesc": "Tap the link below to finish binding in Telegram. The link expires in 5 minutes.",
+    "telegramGenerating": "Generating link...",
+    "telegramOpen": "Open Telegram to finish binding",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
+  },
+  "roles": {
+    "admin": "Admin",
+    "user": "User"
   },
   "login": {
     "title": "SM ONE CARD MANAGER",
@@ -47,7 +62,12 @@
     "users": "Users",
     "transactions": "Transactions",
     "announce": "Broadcast",
-    "portal": "My Cards"
+    "portal": "My Cards",
+    "groupOverview": "Overview",
+    "groupCards": "Cards",
+    "groupFinance": "Finance",
+    "groupSystem": "System",
+    "groupMain": "Home"
   },
   "dashboard": {
     "title": "Dashboard",

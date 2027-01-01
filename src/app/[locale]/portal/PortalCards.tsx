@@ -25,9 +25,16 @@ export default function PortalCards() {
   const params = useParams()
   const locale = params.locale as string
   const [cards, setCards] = useState<CardData[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch('/api/cards').then(r => r.json()).then(setCards)
+    fetch('/api/cards')
+      .then(r => r.json())
+      .then((data) => {
+        setCards(Array.isArray(data) ? data : [])
+        setLoading(false)
+      })
+      .catch(() => setLoading(false))
   }, [])
 
   function formatExpiry(val: string | null) {
@@ -39,14 +46,16 @@ export default function PortalCards() {
 
   return (
     <div>
-      <h2 className="font-semibold mb-4 text-zinc-700">{t('portal.myCards')}</h2>
-      {cards.length === 0 ? (
-        <p className="text-zinc-400">{t('portal.noCards')}</p>
+      <h2 className="mb-4 font-semibold text-foreground">{t('portal.myCards')}</h2>
+      {loading ? (
+        <p className="text-muted-foreground">{t('common.loading')}</p>
+      ) : cards.length === 0 ? (
+        <p className="text-muted-foreground">{t('portal.noCards')}</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map(card => (
             <div key={card.id} className="cursor-pointer group" onClick={() => router.push(`/${locale}/portal/cards/${card.id}`)}>
-              <Card className="overflow-hidden">
+              <Card className="overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
                 <div className="relative bg-gradient-to-br from-indigo-600 via-indigo-700 to-zinc-900 text-white p-5 space-y-4 overflow-hidden">
                   <div className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/5" />
                   <div className="absolute -right-2 top-12 w-20 h-20 rounded-full bg-white/5" />

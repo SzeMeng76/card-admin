@@ -45,17 +45,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 via-zinc-50 to-zinc-100 p-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 via-zinc-50 to-zinc-100 p-4 dark:from-zinc-950 dark:via-zinc-950 dark:to-zinc-900">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-200 mb-4">
             <CreditCard className="w-7 h-7 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">{t('login.title')}</h1>
-          <p className="text-zinc-500 mt-2 text-sm">{t('login.subtitle')}</p>
+          <h1 className="text-2xl font-bold text-foreground tracking-tight">{t('login.title')}</h1>
+          <p className="text-muted-foreground mt-2 text-sm">{t('login.subtitle')}</p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8 border border-zinc-100">
+        <div className="bg-card text-card-foreground rounded-2xl shadow-xl p-8 border border-border">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="username">{t('common.username')}</Label>
@@ -77,7 +77,7 @@ export default function LoginPage() {
                 required
               />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? t('common.loading') : t('common.login')}
             </Button>
@@ -85,7 +85,7 @@ export default function LoginPage() {
         </div>
 
         <div className="text-center mt-4">
-          <button onClick={switchLocale} className="text-sm text-zinc-400 hover:text-zinc-600 transition-colors">
+          <button onClick={switchLocale} className="text-sm text-muted-foreground hover:text-foreground transition-colors">
             {locale === 'zh' ? 'English' : '中文'}
           </button>
         </div>

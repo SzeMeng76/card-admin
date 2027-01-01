@@ -5,7 +5,7 @@ export default function Footer() {
         href="https://web.sm-one.com"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-xs text-zinc-400 hover:text-indigo-600 transition-colors"
+        className="text-xs text-muted-foreground hover:text-primary transition-colors"
       >
         Powered by <span className="font-medium">SM ONE DIGITAL STORE</span>
       </a>

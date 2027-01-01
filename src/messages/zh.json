@@ -30,7 +30,22 @@
     "wrongPassword": "当前密码错误",
     "previous": "上一页",
     "next": "下一页",
-    "total": "总计"
+    "total": "总计",
+    "theme": "主题",
+    "light": "浅色",
+    "dark": "深色",
+    "toggleTheme": "切换主题",
+    "bindTelegram": "绑定 Telegram",
+    "telegramTitle": "绑定 Telegram",
+    "telegramDesc": "点击下方链接，在 Telegram 中完成绑定。链接 5 分钟内有效。",
+    "telegramGenerating": "生成链接中...",
+    "telegramOpen": "打开 Telegram 完成绑定",
+    "openMenu": "打开菜单",
+    "closeMenu": "关闭菜单"
+  },
+  "roles": {
+    "admin": "管理员",
+    "user": "普通用户"
   },
   "login": {
     "title": "SM ONE CARD MANAGER",
@@ -47,7 +62,12 @@
     "users": "用户管理",
     "transactions": "交易记录",
     "announce": "公告推送",
-    "portal": "我的卡片"
+    "portal": "我的卡片",
+    "groupOverview": "总览",
+    "groupCards": "卡片",
+    "groupFinance": "财务",
+    "groupSystem": "系统",
+    "groupMain": "主页"
   },
   "dashboard": {
     "title": "控制台",

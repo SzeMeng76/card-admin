@@ -1,7 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 import { CreditCard, CheckCircle2, Wallet, TrendingUp, Activity, Users } from 'lucide-react'
 import { db, fmtAmountByCurrency, balanceLines } from '@/lib/db'
-import { cn } from '@/lib/utils'
+import PageHeader from '@/components/page-header'
+import StatCard from '@/components/stat-card'
 
 export default async function DashboardPage() {
   const t = await getTranslations()
@@ -14,47 +15,29 @@ export default async function DashboardPage() {
   const userCount = db.users.list().length
 
   const items = [
-    { label: t('dashboard.totalCards'), value: stats?.total ?? 0, icon: CreditCard, color: 'from-indigo-500 to-indigo-600', text: 'text-indigo-600', bg: 'bg-indigo-50' },
-    { label: t('dashboard.activeCards'), value: stats?.active ?? 0, icon: CheckCircle2, color: 'from-emerald-500 to-emerald-600', text: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: t('dashboard.totalBalance'), lines: balanceLinesList, icon: Wallet, color: 'from-amber-500 to-amber-600', text: 'text-amber-600', bg: 'bg-amber-50' },
-    { label: t('dashboard.maxBalance'), lines: maxBalanceLines, icon: TrendingUp, color: 'from-violet-500 to-violet-600', text: 'text-violet-600', bg: 'bg-violet-50' },
-    { label: t('dashboard.todayTransactions'), value: `${todayTx} ${t('dashboard.txUnit')}`, sub: todayAmtStr, icon: Activity, color: 'from-rose-500 to-rose-600', text: 'text-rose-600', bg: 'bg-rose-50' },
-    { label: t('dashboard.totalUsers'), value: userCount, icon: Users, color: 'from-sky-500 to-sky-600', text: 'text-sky-600', bg: 'bg-sky-50' },
+    { label: t('dashboard.totalCards'), value: stats?.total ?? 0, icon: CreditCard, toneClassName: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400' },
+    { label: t('dashboard.activeCards'), value: stats?.active ?? 0, icon: CheckCircle2, toneClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
+    { label: t('dashboard.totalBalance'), lines: balanceLinesList, icon: Wallet, toneClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
+    { label: t('dashboard.maxBalance'), lines: maxBalanceLines, icon: TrendingUp, toneClassName: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400' },
+    { label: t('dashboard.todayTransactions'), value: `${todayTx} ${t('dashboard.txUnit')}`, sub: todayAmtStr, icon: Activity, toneClassName: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' },
+    { label: t('dashboard.totalUsers'), value: userCount, icon: Users, toneClassName: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400' },
   ]
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-zinc-900 mb-6">{t('dashboard.title')}</h1>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        {items.map(item => {
-          const Icon = item.icon
-          const lines = 'lines' in item ? (item.lines as string[]) : null
-          return (
-            <div
-              key={item.label}
-              className="rounded-2xl border border-zinc-100 bg-white shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 p-5"
-            >
-              <div className={cn('inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3', item.bg)}>
-                <Icon className={cn('w-5 h-5', item.text)} />
-              </div>
-              <p className="text-xs text-zinc-500 mb-1">{item.label}</p>
-              {lines ? (
-                lines.length === 0 ? (
-                  <p className="text-2xl font-bold text-zinc-900">—</p>
-                ) : (
-                  <div className="space-y-0.5">
-                    {lines.map(line => (
-                      <p key={line} className="text-lg font-bold text-zinc-900 leading-tight break-all">{line}</p>
-                    ))}
-                  </div>
-                )
-              ) : (
-                <p className="text-2xl font-bold text-zinc-900">{item.value}</p>
-              )}
-              {'sub' in item && item.sub && <p className="text-xs text-zinc-400 truncate mt-0.5">{item.sub}</p>}
-            </div>
-          )
-        })}
+      <PageHeader title={t('dashboard.title')} />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+        {items.map((item) => (
+          <StatCard
+            key={item.label}
+            label={item.label}
+            icon={item.icon}
+            toneClassName={item.toneClassName}
+            value={'value' in item ? item.value : undefined}
+            lines={'lines' in item ? item.lines : undefined}
+            sub={'sub' in item ? item.sub : undefined}
+          />
+        ))}
       </div>
     </div>
   )

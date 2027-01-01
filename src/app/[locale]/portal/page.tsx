@@ -2,7 +2,8 @@ import { getTranslations } from 'next-intl/server'
 import { CreditCard, CheckCircle2, Wallet, Activity, TrendingUp } from 'lucide-react'
 import { getSession } from '@/lib/auth'
 import { db, fmtAmountByCurrency } from '@/lib/db'
-import { cn } from '@/lib/utils'
+import PageHeader from '@/components/page-header'
+import StatCard from '@/components/stat-card'
 import PortalCards from './PortalCards'
 
 export default async function PortalPage() {
@@ -25,34 +26,22 @@ export default async function PortalPage() {
   const todayAmtStr = fmtAmountByCurrency(db.transactions.todayAmountByCurrencyByOwner(session.id))
 
   const stats = [
-    { label: t('portal.myCardCount'), value: cards.length, icon: CreditCard, text: 'text-indigo-600', bg: 'bg-indigo-50' },
-    { label: t('portal.activeCards'), value: activeCards, icon: CheckCircle2, text: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: t('portal.totalBalance'), value: balanceStr, icon: Wallet, text: 'text-amber-600', bg: 'bg-amber-50' },
-    { label: t('portal.txCount'), value: allTx.length, icon: TrendingUp, text: 'text-rose-600', bg: 'bg-rose-50' },
-    { label: t('portal.todayAmount'), value: `${todayCount} ${t('portal.txUnit')} / ${todayAmtStr}`, icon: Activity, text: 'text-sky-600', bg: 'bg-sky-50' },
+    { label: t('portal.myCardCount'), value: cards.length, icon: CreditCard, toneClassName: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400' },
+    { label: t('portal.activeCards'), value: activeCards, icon: CheckCircle2, toneClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' },
+    { label: t('portal.totalBalance'), value: balanceStr, icon: Wallet, toneClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' },
+    { label: t('portal.txCount'), value: allTx.length, icon: TrendingUp, toneClassName: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' },
+    { label: t('portal.todayAmount'), value: `${todayCount} ${t('portal.txUnit')} / ${todayAmtStr}`, icon: Activity, toneClassName: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400' },
   ]
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-zinc-900 mb-6">{t('portal.title')}</h1>
+      <PageHeader title={t('portal.title')} />
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-        {stats.map(s => {
-          const Icon = s.icon
-          return (
-            <div
-              key={s.label}
-              className="rounded-2xl border border-zinc-100 bg-white shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 p-5"
-            >
-              <div className={cn('inline-flex items-center justify-center w-10 h-10 rounded-xl mb-3', s.bg)}>
-                <Icon className={cn('w-5 h-5', s.text)} />
-              </div>
-              <p className="text-xs text-zinc-500 mb-1">{s.label}</p>
-              <p className="text-2xl font-bold text-zinc-900 truncate">{s.value}</p>
-            </div>
-          )
-        })}
+      <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        {stats.map((s) => (
+          <StatCard key={s.label} label={s.label} icon={s.icon} toneClassName={s.toneClassName} value={s.value} />
+        ))}
       </div>
 
       {/* Cards list (client) */}
