@@ -271,6 +271,27 @@ export const db = {
       getDb().prepare(`SELECT COALESCE(c.currency, 'USD') as currency, COALESCE(SUM(ABS(t.amount)), 0) as total FROM transactions t JOIN cards c ON t.card_id = c.id WHERE date(t.created_at) = date('now') GROUP BY c.currency`).all() as { currency: string; total: number }[],
     todayAmountByCurrencyByOwner: (ownerId: number) =>
       getDb().prepare(`SELECT COALESCE(c.currency, 'USD') as currency, COALESCE(SUM(ABS(t.amount)), 0) as total FROM transactions t JOIN cards c ON t.card_id = c.id WHERE c.owner_id = ? AND date(t.created_at) = date('now') GROUP BY c.currency`).all(ownerId) as { currency: string; total: number }[],
+    // 近 30 天每日交易笔数与 USD 金额（金额只计 USD 卡，笔数计全部）；无数据日补 0，口径与 todayCount 的 UTC 日期一致。
+    dailyLast30: (ownerId?: number) => {
+      const ownerFilter = ownerId ? 'AND c.owner_id = ?' : ''
+      const rows = getDb().prepare(`
+        SELECT date(t.created_at) as day, COUNT(*) as count,
+          COALESCE(SUM(CASE WHEN COALESCE(c.currency, 'USD') = 'USD' THEN ABS(t.amount) ELSE 0 END), 0) as amountUsd
+        FROM transactions t JOIN cards c ON t.card_id = c.id
+        WHERE date(t.created_at) >= date('now', '-29 days') ${ownerFilter}
+        GROUP BY date(t.created_at)
+      `).all(...(ownerId ? [ownerId] : [])) as { day: string; count: number; amountUsd: number }[]
+      const byDay = new Map(rows.map((r) => [r.day, r]))
+      const out: { day: string; count: number; amountUsd: number }[] = []
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date()
+        d.setUTCDate(d.getUTCDate() - i)
+        const day = d.toISOString().slice(0, 10)
+        const row = byDay.get(day)
+        out.push({ day, count: row?.count ?? 0, amountUsd: row?.amountUsd ?? 0 })
+      }
+      return out
+    },
   },
   announcements: {
     create: (message: string, target: string, sentCount: number, failCount: number, createdBy: number) =>

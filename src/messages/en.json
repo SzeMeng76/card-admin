@@ -77,7 +77,10 @@
     "activeCards": "Active Cards",
     "todayTransactions": "Today's Transactions",
     "totalUsers": "Total Users",
-    "txUnit": "txns"
+    "txUnit": "txns",
+    "trendTitle": "Transactions (last 30 days)",
+    "currencyBreakdown": "Balance by currency",
+    "vsYesterday": "{delta} vs yesterday"
   },
   "cards": {
     "replace": "Replace",

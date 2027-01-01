@@ -77,7 +77,10 @@
     "activeCards": "激活卡片",
     "todayTransactions": "今日交易",
     "totalUsers": "用户总数",
-    "txUnit": "笔"
+    "txUnit": "笔",
+    "trendTitle": "近 30 天交易笔数",
+    "currencyBreakdown": "按币种余额构成",
+    "vsYesterday": "较昨日 {delta} 笔"
   },
   "cards": {
     "replace": "换卡",
